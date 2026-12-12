@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Hex Keyboard</string>
+	<string>VoiceBuddy Keyboard</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -39,8 +39,8 @@
 		<string>$(PRODUCT_MODULE_NAME).KeyboardViewController</string>
 	</dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Hex turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.</string>
+	<string>VoiceBuddy records dictation. Audio stays on this iPhone unless you choose GPT, which sends recordings to OpenAI.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Hex uses Apple's on-device speech recognition to turn what you say into text. Nothing you say is sent to a server.</string>
+	<string>VoiceBuddy uses Apple Speech for local dictation on this iPhone.</string>
 </dict>
 </plist>

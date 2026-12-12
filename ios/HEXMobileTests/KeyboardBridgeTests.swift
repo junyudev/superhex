@@ -379,7 +379,7 @@ final class KeyboardBridgeTests: XCTestCase {
         XCTAssertEqual(KeyboardLaunchRequest(url: request.url), request)
         // A keyboard from before the return-app setting went away may still send `return=`.
         XCTAssertEqual(
-            KeyboardLaunchRequest(url: URL(string: "hex-dictation://keyboard/start?ts=100&return=messages")!),
+            KeyboardLaunchRequest(url: URL(string: "voicebuddy-dictation://keyboard/start?ts=100&return=messages")!),
             request
         )
     }
@@ -408,7 +408,7 @@ final class KeyboardBridgeTests: XCTestCase {
 
     func testPasteSettingsLaunchOpensAPageWithoutAHandoff() {
         let request = KeyboardLaunchRequest.pasteSettings
-        XCTAssertEqual(request.url.absoluteString, "hex-dictation://keyboard/paste-settings")
+        XCTAssertEqual(request.url.absoluteString, "voicebuddy-dictation://keyboard/paste-settings")
         XCTAssertEqual(KeyboardLaunchRequest(url: request.url), request)
         XCTAssertTrue(request.opensPage)
         XCTAssertNil(request.requestedAt)
@@ -418,7 +418,7 @@ final class KeyboardBridgeTests: XCTestCase {
     /// The Hex key menu's Open Hex: Hex at Home, no session started.
     func testHomeLaunchOpensHexAtHomeWithoutAHandoff() {
         let request = KeyboardLaunchRequest.home
-        XCTAssertEqual(request.url.absoluteString, "hex-dictation://keyboard/home")
+        XCTAssertEqual(request.url.absoluteString, "voicebuddy-dictation://keyboard/home")
         XCTAssertEqual(KeyboardLaunchRequest(url: request.url), request)
         XCTAssertTrue(request.opensPage)
         XCTAssertNil(request.requestedAt)
@@ -427,7 +427,7 @@ final class KeyboardBridgeTests: XCTestCase {
 
     func testTranslationSettingsLaunchOpensAPageWithoutAHandoff() {
         let request = KeyboardLaunchRequest.translationSettings
-        XCTAssertEqual(request.url.absoluteString, "hex-dictation://keyboard/translation")
+        XCTAssertEqual(request.url.absoluteString, "voicebuddy-dictation://keyboard/translation")
         XCTAssertEqual(KeyboardLaunchRequest(url: request.url), request)
         XCTAssertTrue(request.opensPage)
         XCTAssertFalse(KeyboardLaunchRequest.startSession(requestedAt: nil).opensPage)
@@ -435,7 +435,7 @@ final class KeyboardBridgeTests: XCTestCase {
 
     func testKeyboardSetupLaunchRoundTripsWithoutAHandoff() {
         let request = KeyboardLaunchRequest.setup
-        XCTAssertEqual(request.url.absoluteString, "hex-dictation://keyboard/setup")
+        XCTAssertEqual(request.url.absoluteString, "voicebuddy-dictation://keyboard/setup")
         XCTAssertEqual(KeyboardLaunchRequest(url: request.url), request)
         XCTAssertFalse(request.isHandoffExpired(at: 1_000_000))
     }
@@ -620,7 +620,7 @@ final class KeyboardBridgeTests: XCTestCase {
     }
 
     func testKeyboardRecordingLaunchRequiresAJob() {
-        let url = URL(string: "hex-dictation://keyboard/record")!
+        let url = URL(string: "voicebuddy-dictation://keyboard/record")!
         XCTAssertNil(KeyboardLaunchRequest(url: url))
     }
 
@@ -1087,7 +1087,7 @@ final class KeyboardBridgeTests: XCTestCase {
         XCTAssertEqual(group.integer(forKey: KeyboardParakeetNotice.shownKey), 0, "not counted where it didn't show")
 
         let view = keyboard(FixtureTextTarget(text: ""))
-        XCTAssertEqual(view.modelNotice, KeyboardStripNotice(title: "New speech model", detail: "Downloads in Hex on Wi-Fi", button: "Open Hex", dismissible: true))
+        XCTAssertEqual(view.modelNotice, KeyboardStripNotice(title: "New speech model", detail: "Downloads in VoiceBuddy on Wi-Fi", button: "Open VoiceBuddy", dismissible: true))
         view.stripView.onOpenNotice?()
         XCTAssertEqual(opened, [KeyboardParakeetNotice.opensHex])
         XCTAssertNil(KeyboardLaunchRequest(url: KeyboardParakeetNotice.opensHex), "Hex opens as it is: no page, no session")
@@ -1116,7 +1116,7 @@ final class KeyboardBridgeTests: XCTestCase {
         let dismiss = try XCTUnwrap(dismissControl(in: view.stripView), "the notice's ✕")
         XCTAssertGreaterThanOrEqual(dismiss.bounds.width, 34)
         XCTAssertGreaterThanOrEqual(dismiss.bounds.height, 28, "a real touch target")
-        let open = try XCTUnwrap(control(in: view.stripView, titled: "Open Hex"))
+        let open = try XCTUnwrap(control(in: view.stripView, titled: "Open VoiceBuddy"))
         XCTAssertFalse(dismiss.convert(dismiss.bounds, to: view).intersects(open.convert(open.bounds, to: view)), "a miss on ✕ never hits Open Hex")
         dismiss.sendActions(for: .touchUpInside)
         XCTAssertNil(view.modelNotice, "gone at once")

@@ -16,4 +16,4 @@ show_pathbar = False
 show_sidebar = False
 icon_size = 128
 text_size = 13
-icon_locations = {"Hex.app": (170, 178), "Applications": (490, 178)}
+icon_locations = {"VoiceBuddy.app": (170, 178), "Applications": (490, 178)}

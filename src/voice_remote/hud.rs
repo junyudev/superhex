@@ -119,7 +119,7 @@ fn placement(spot: Spot) -> OverlayPlacement {
 /// surface and spawns no timer thread.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn install<S: 'static>(app: &mut rune::App<S>, place: Place) {
-    let spec = OverlaySpec::new("Hex voice remote echo", SIZE, view)
+    let spec = OverlaySpec::new("VoiceBuddy voice remote echo", SIZE, view)
         .edge(ScreenEdge::Top)
         .margin(0.0)
         .align(rune::Align::Center)

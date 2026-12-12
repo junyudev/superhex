@@ -858,7 +858,8 @@ fn status_bar_icon(png: &[u8], accessibility_description: &str) -> Result<Retain
         .ok_or_else(|| eyre!("could not decode Hex status item icon"))?;
     image.setSize(NSSize::new(STATUS_ICON_POINTS, STATUS_ICON_POINTS));
     image.setTemplate(true);
-    image.setAccessibilityDescription(Some(&NSString::from_str(accessibility_description)));
+    let description = crate::brand::text(accessibility_description);
+    image.setAccessibilityDescription(Some(&NSString::from_str(&description)));
     Ok(image)
 }
 
@@ -1619,7 +1620,7 @@ mod tests {
                 "Record Meeting".into(),
                 "—".into(),
                 "Start Dictation".into(),
-                "Pause Hex".into(),
+                "Pause VoiceBuddy".into(),
                 "Annotate".into(),
                 "Paste Last".into(),
                 "Copy Last Dictation Audio".into(),
@@ -1768,9 +1769,9 @@ mod tests {
     fn the_pause_row_reads_pause_or_resume() {
         // Suspended covers a pause and the resume that waits for a neutral
         // keyboard, so the row never says Pause Hex while keys are inert.
-        assert_eq!(pause_title(false), "Pause Hex");
-        assert_eq!(pause_title(true), "Resume Hex");
-        assert_eq!(Row::PauseHex.title().as_deref(), Some("Pause Hex"));
+        assert_eq!(pause_title(false), "Pause VoiceBuddy");
+        assert_eq!(pause_title(true), "Resume VoiceBuddy");
+        assert_eq!(Row::PauseHex.title().as_deref(), Some("Pause VoiceBuddy"));
         assert!(Row::PauseHex.action().is_some());
         assert!(Row::PauseHex.starts_hidden());
     }
@@ -1854,7 +1855,7 @@ mod tests {
             );
             assert_eq!(
                 icon.accessibilityDescription().unwrap().to_string(),
-                description
+                crate::brand::text(description)
             );
             let rep = icon.representations().firstObject().unwrap();
             assert_eq!(rep.pixelsWide(), 36);

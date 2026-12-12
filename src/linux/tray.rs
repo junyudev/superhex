@@ -74,7 +74,7 @@ pub(crate) fn start(
         reload_icons(runtime, bus);
     }
     let icon = rune::TrayIcon::rgba(tray_icon::SIZE, tray_icon::SIZE, tray_icon::pixels(light));
-    let mut spec = rune::TraySpec::new("hex", "Hex", icon)
+    let mut spec = rune::TraySpec::new("voicebuddy", "VoiceBuddy", icon)
         .tooltip(view.tooltip())
         .menu(view.menu());
     if symbolic.present {

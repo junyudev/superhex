@@ -49,7 +49,7 @@ pub fn run(command: Option<&LabsCommand>) -> Result<()> {
     let settings = AppSettings::read()?;
     let (name, on) = match command {
         None | Some(LabsCommand::List) => {
-            print!("{}", list(&settings));
+            print!("{}", crate::brand::text(&list(&settings)));
             return Ok(());
         }
         #[cfg(target_os = "macos")]
@@ -58,7 +58,7 @@ pub fn run(command: Option<&LabsCommand>) -> Result<()> {
         Some(LabsCommand::Off { feature }) => (feature, false),
     };
     if let Some((_, note)) = GRADUATED.iter().find(|(graduated, _)| *graduated == name) {
-        println!("{note}");
+        println!("{}", crate::brand::text(note));
         return Ok(());
     }
     let feature = resolve(name, Feature::shipped)?;
@@ -113,7 +113,7 @@ fn announce_note(feature: Feature, on: bool) {
         && feature.managed().is_none()
         && let Some(note) = live_typing_note()
     {
-        println!("Note: {note}.");
+        println!("Note: {}.", crate::brand::text(note));
     }
 }
 
@@ -356,6 +356,6 @@ fn list(settings: &AppSettings) -> String {
 
 /// `hex experiments …`, from before Labs.
 pub fn run_retired_experiments() -> Result<()> {
-    println!("Experiments are now Labs: hex labs, hex labs on|off <feature>");
+    println!("Experiments are now Labs: voicebuddy labs, voicebuddy labs on|off <feature>");
     Ok(())
 }

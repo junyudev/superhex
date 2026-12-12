@@ -14,8 +14,6 @@
 //! manifest's SHA-256, and (macOS, Windows) the code signature are the
 //! integrity checks.
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-pub mod legacy;
 pub(crate) mod notes;
 #[cfg_attr(target_os = "linux", path = "updater/linux.rs")]
 #[cfg_attr(target_os = "macos", path = "updater/macos.rs")]
@@ -46,9 +44,13 @@ pub(crate) use presentation::menu_title;
 #[cfg_attr(target_os = "macos", allow(unused_imports))]
 pub(crate) use presentation::{UpdateOffer, offer, offer_hold};
 
-const APP: &str = "hex";
+const APP: &str = "voicebuddy";
 const ARTIFACT: &str = "desktop";
-const ORIGIN: &str = "https://anoma.ly/release";
+/// VoiceBuddy's release service: manifests and files on its download host
+/// (docs/features/release.md).
+const ORIGIN: &str = "https://dl.voicebuddy.jyu.app";
+/// Where a person downloads VoiceBuddy when a manifest names no download.
+const DOWNLOAD_PAGE: &str = "https://voicebuddy.jyu.app";
 const STARTUP_DELAY: Duration = Duration::from_secs(10);
 const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// Dev builds land on every push to dev, so the Dev channel checks often.
@@ -905,7 +907,7 @@ fn check(
         } => Ok(Phase::Available(match command {
             Some(command) => Available::Command { command },
             None => Available::Download {
-                url: notes_url.unwrap_or_else(|| "https://anoma.ly/hex".into()),
+                url: notes_url.unwrap_or_else(|| DOWNLOAD_PAGE.into()),
             },
         })),
         Decision::Install {
@@ -933,7 +935,7 @@ fn check(
                             .and_then(|target| protocol::resolve_url(&manifest_url, &target.url))
                             .or(manifest.release.notes_url)
                     })
-                    .unwrap_or_else(|| "https://anoma.ly/hex".into());
+                    .unwrap_or_else(|| DOWNLOAD_PAGE.into());
                 return Ok(Phase::Available(Available::Download { url }));
             }
             let url = protocol::resolve_url(&manifest_url, &target.url)
@@ -1214,7 +1216,7 @@ mod tests {
         let write = |value: serde_json::Value| {
             std::fs::write(root.join("install.json"), value.to_string()).unwrap()
         };
-        let receipt = |channel: &str, root_path: &Path| serde_json::json!({"app":"hex","artifact":"desktop","channel":channel,"method":"direct","root":root_path});
+        let receipt = |channel: &str, root_path: &Path| serde_json::json!({"app":"voicebuddy","artifact":"desktop","channel":channel,"method":"direct","root":root_path});
         assert_eq!(receipt_channel(&root), None);
         write(receipt("stable", &root));
         assert_eq!(receipt_channel(&root).as_deref(), Some("stable"));
@@ -1337,7 +1339,7 @@ mod tests {
         let sha = sha.to_string().repeat(64);
         serde_json::json!({
             "schema": 1,
-            "app": "hex",
+            "app": "voicebuddy",
             "artifact": "desktop",
             "channel": channel,
             "sequence": 1,
@@ -1794,7 +1796,7 @@ mod tests {
     fn the_manifest_url_names_app_artifact_and_channel() {
         assert_eq!(
             manifest_url("stable"),
-            "https://anoma.ly/release/hex/desktop/stable.json"
+            "https://dl.voicebuddy.jyu.app/voicebuddy/desktop/stable.json"
         );
     }
 }

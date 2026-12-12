@@ -8,6 +8,9 @@ set -eu
 
 script_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 root=${HEX_RELEASE_SOURCE:-$script_root}
+export HEX_LOCAL_BUILD=1
+HEX_COMMIT=$(git -C "$root" rev-parse HEAD)
+export HEX_COMMIT
 version=${HEX_VERSION:-$(cargo metadata --no-deps --format-version 1 --manifest-path "$root/Cargo.toml" | jq -r '.packages[] | select(.name == "hex") | .version')}
 dist=${HEX_RELEASE_DIST:-"$root/dist"}
 target_dir=${CARGO_TARGET_DIR:-"$root/target"}
@@ -48,8 +51,8 @@ mkdir -p "$dist"
 cmake_args="-DGGML_NATIVE=OFF -DTRANSCRIBE_USE_SYSTEM_BLAS=OFF"
 (cd "$root" && TRANSCRIBE_CMAKE_ARGS="$cmake_args${TRANSCRIBE_CMAKE_ARGS:+ $TRANSCRIBE_CMAKE_ARGS}" \
   cargo build --locked --release) >&2
-executable="$dist/hex-$version-linux-$label"
+executable="$dist/voicebuddy-$version-linux-$label"
 install -m755 "$target_dir/release/hex" "$executable"
 file "$executable" | grep -E "ELF 64-bit.*$elf" >/dev/null
-test "$("$executable" --version | awk 'NF { value=$NF } END { print value }')" = "$version"
+test "$("$executable" --version | awk 'NR == 1 {print $2}')" = "$version"
 echo "$executable"

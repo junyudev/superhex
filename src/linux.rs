@@ -41,7 +41,7 @@ use crate::linux::service::{Activation, Launch};
 
 #[derive(Parser)]
 #[command(
-    name = "hex",
+    name = "voicebuddy", bin_name = "voicebuddy",
     version = crate::VERSION,
     long_version = option_env!("HEX_LOCAL_LONG_VERSION"),
     about = "Local, observable voice recognition (Linux beta)",
@@ -127,10 +127,13 @@ pub(crate) fn run(shutdown: &'static AtomicBool) -> Result<()> {
     let activation = crate::linux::service::Activation::take_from_environment();
     crate::linux::service::refresh_x_authority();
     color_eyre::install()?;
-    let command = Cli::parse().command.unwrap_or(Command::App {
-        hidden: false,
-        rune_args: Vec::new(),
-    });
+    let command = Cli::try_parse()
+        .unwrap_or_else(crate::brand::clap_exit)
+        .command
+        .unwrap_or(Command::App {
+            hidden: false,
+            rune_args: Vec::new(),
+        });
     // Before the log, which starts a thread, and before `hex restart` writes
     // session.env: a launcher and the service it talks to must agree on the
     // session (#756, #1506).
@@ -165,15 +168,6 @@ pub(crate) fn run(shutdown: &'static AtomicBool) -> Result<()> {
     if let Some(wayland_display) = adopted {
         tracing::info!(%wayland_display, "adopted the session's Wayland display");
     }
-    // 2.3.1's updater installed this build into its own folder.
-    if matches!(
-        command,
-        Command::App { .. } | Command::Service { embedded: false }
-    ) && crate::updater::legacy::take_over()
-    {
-        return Ok(());
-    }
-
     let event_path = log_dir.join("live.ndjson");
     match command {
         Command::App { hidden, .. } => launch(&activation, !hidden, event_path, shutdown),
@@ -256,7 +250,7 @@ mod tests {
 
         for shell in [Shell::Bash, Shell::Zsh, Shell::Fish] {
             let mut script = Vec::new();
-            clap_complete::generate(shell, &mut Cli::command(), "hex", &mut script);
+            clap_complete::generate(shell, &mut Cli::command(), "voicebuddy", &mut script);
             let script = String::from_utf8(script).expect("a completion script is UTF-8");
             assert!(
                 script.contains("dictation"),
