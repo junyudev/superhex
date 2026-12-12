@@ -108,14 +108,14 @@ pub(crate) struct WindowsDesktopHost {
 }
 
 /// Names the event that marks the running Hex app in this login session.
-const APP_INSTANCE_EVENT: &str = r"Local\anomaly.hex.app";
+const APP_INSTANCE_EVENT: &str = r"Local\app.jyu.voicebuddy.app";
 
 /// The data root `HEX_APPLICATION_SUPPORT_DIR` names, unless it is the
 /// default one, which keeps the default event.
 fn custom_root() -> Option<std::path::PathBuf> {
     let canonical = |path: std::path::PathBuf| path.canonicalize().unwrap_or(path);
     let root = canonical(std::env::var_os("HEX_APPLICATION_SUPPORT_DIR")?.into());
-    let default = dirs::data_dir().map(|data| canonical(data.join("hex")));
+    let default = dirs::data_dir().map(|data| canonical(data.join("voicebuddy")));
     (default.as_ref() != Some(&root)).then_some(root)
 }
 
@@ -1158,16 +1158,16 @@ mod tests {
     #[test]
     fn an_isolated_data_root_has_its_own_instance_event() {
         assert_eq!(instance_event_name(None), APP_INSTANCE_EVENT);
-        let isolated = instance_event_name(Some(std::path::Path::new(r"C:\bench\home\hex")));
-        assert!(isolated.starts_with(r"Local\anomaly.hex.app."));
+        let isolated = instance_event_name(Some(std::path::Path::new(r"C:\bench\home\voicebuddy")));
+        assert!(isolated.starts_with(r"Local\app.jyu.voicebuddy.app."));
         assert_eq!(isolated.len(), APP_INSTANCE_EVENT.len() + 17);
         assert_eq!(
             isolated,
-            instance_event_name(Some(std::path::Path::new(r"c:\Bench\Home\HEX")))
+            instance_event_name(Some(std::path::Path::new(r"c:\Bench\Home\VOICEBUDDY")))
         );
         assert_ne!(
             isolated,
-            instance_event_name(Some(std::path::Path::new(r"C:\bench\other\hex")))
+            instance_event_name(Some(std::path::Path::new(r"C:\bench\other\voicebuddy")))
         );
     }
 }

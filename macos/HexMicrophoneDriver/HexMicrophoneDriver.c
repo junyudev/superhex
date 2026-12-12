@@ -395,13 +395,13 @@ static OSStatus HexPlugInGetPropertyData(
 
         case kAudioObjectPropertyManufacturer:
             if (inDataSize < sizeof(CFStringRef)) return kAudioHardwareBadPropertySizeError;
-            *((CFStringRef *)outData) = CFSTR("Hex");
+            *((CFStringRef *)outData) = CFSTR("VoiceBuddy");
             *outDataSize = sizeof(CFStringRef);
             return kAudioHardwareNoError;
 
         case kAudioPlugInPropertyBundleID:
             if (inDataSize < sizeof(CFStringRef)) return kAudioHardwareBadPropertySizeError;
-            *((CFStringRef *)outData) = CFSTR("anomaly.hex.microphone.driver");
+            *((CFStringRef *)outData) = CFSTR("app.jyu.voicebuddy.microphone.driver");
             *outDataSize = sizeof(CFStringRef);
             return kAudioHardwareNoError;
 
@@ -429,9 +429,9 @@ static OSStatus HexPlugInGetPropertyData(
             CFStringRef uid = *((const CFStringRef *)inQualifierData);
             AudioObjectID found = kAudioObjectUnknown;
             if (uid != NULL) {
-                if (CFStringCompare(uid, CFSTR("anomaly.hex.microphone"), 0) == kCFCompareEqualTo) {
+                if (CFStringCompare(uid, CFSTR("app.jyu.voicebuddy.microphone"), 0) == kCFCompareEqualTo) {
                     found = kObjectID_MicDevice;
-                } else if (CFStringCompare(uid, CFSTR("anomaly.hex.microphone.sink"), 0) == kCFCompareEqualTo) {
+                } else if (CFStringCompare(uid, CFSTR("app.jyu.voicebuddy.microphone.sink"), 0) == kCFCompareEqualTo) {
                     found = kObjectID_SinkDevice;
                 }
             }
@@ -595,30 +595,30 @@ static OSStatus HexDeviceGetPropertyData(
         case kAudioObjectPropertyName:
             if (inDataSize < sizeof(CFStringRef)) return kAudioHardwareBadPropertySizeError;
             *((CFStringRef *)outData) = isMic
-                ? CFSTR("Hex Microphone")
-                : CFSTR("Hex Microphone (Internal Sink)");
+                ? CFSTR("VoiceBuddy Microphone")
+                : CFSTR("VoiceBuddy Microphone (Internal Sink)");
             *outDataSize = sizeof(CFStringRef);
             return kAudioHardwareNoError;
 
         case kAudioObjectPropertyManufacturer:
             if (inDataSize < sizeof(CFStringRef)) return kAudioHardwareBadPropertySizeError;
-            *((CFStringRef *)outData) = CFSTR("Hex");
+            *((CFStringRef *)outData) = CFSTR("VoiceBuddy");
             *outDataSize = sizeof(CFStringRef);
             return kAudioHardwareNoError;
 
         case kAudioDevicePropertyDeviceUID:
             if (inDataSize < sizeof(CFStringRef)) return kAudioHardwareBadPropertySizeError;
             *((CFStringRef *)outData) = isMic
-                ? CFSTR("anomaly.hex.microphone")
-                : CFSTR("anomaly.hex.microphone.sink");
+                ? CFSTR("app.jyu.voicebuddy.microphone")
+                : CFSTR("app.jyu.voicebuddy.microphone.sink");
             *outDataSize = sizeof(CFStringRef);
             return kAudioHardwareNoError;
 
         case kAudioDevicePropertyModelUID:
             if (inDataSize < sizeof(CFStringRef)) return kAudioHardwareBadPropertySizeError;
             *((CFStringRef *)outData) = isMic
-                ? CFSTR("anomaly.hex.microphone.model")
-                : CFSTR("anomaly.hex.microphone.sink.model");
+                ? CFSTR("app.jyu.voicebuddy.microphone.model")
+                : CFSTR("app.jyu.voicebuddy.microphone.sink.model");
             *outDataSize = sizeof(CFStringRef);
             return kAudioHardwareNoError;
 

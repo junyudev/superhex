@@ -34,10 +34,13 @@
   rust-analyzer,
   rustfmt,
   clippy,
+  commit ? "",
 }:
 
 let
   buildEnv = {
+    HEX_LOCAL_BUILD = "1";
+    HEX_COMMIT = commit;
     OPENSSL_NO_VENDOR = "1";
     BLA_VENDOR = "OpenBLAS";
   };
@@ -101,7 +104,7 @@ let
   );
 in
 rustPlatform.buildRustPackage (finalAttrs: {
-  pname = "hex";
+  pname = "voicebuddy";
   version = (builtins.fromTOML (builtins.readFile ../Cargo.toml)).package.version;
 
   src = lib.fileset.toSource {
@@ -134,6 +137,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
       # compile time by src/updater/macos.rs and src/audio/hex_microphone.rs.
       ../app/driver-requirement.txt
       ../app/update-requirement.txt
+      # VoiceBuddy's version, read by build.rs.
+      ../app/version.txt
       # Built in: a 2.3.1 install moves itself into this installer's layout.
       ../.github/release/install-linux.sh
     ];
@@ -269,16 +274,17 @@ rustPlatform.buildRustPackage (finalAttrs: {
   doCheck = false;
 
   postInstall = ''
-    install -Dm644 ${../packaging/anomaly.hex.desktop} $out/share/applications/anomaly.hex.desktop
-    install -Dm644 ${../THIRD_PARTY_NOTICES.md} $out/share/licenses/hex/THIRD_PARTY_NOTICES.md
+    mv $out/bin/hex $out/bin/voicebuddy
+    install -Dm644 ${../packaging/app.jyu.voicebuddy.desktop} $out/share/applications/app.jyu.voicebuddy.desktop
+    install -Dm644 ${../THIRD_PARTY_NOTICES.md} $out/share/licenses/voicebuddy/THIRD_PARTY_NOTICES.md
     mkdir -p $out/share/icons
     cp -R ${../packaging/linux/icons/hicolor} $out/share/icons/hicolor
-    substituteInPlace $out/share/applications/anomaly.hex.desktop \
-      --replace-fail '@HEX_BIN@' "$out/bin/hex"
+    substituteInPlace $out/share/applications/app.jyu.voicebuddy.desktop \
+      --replace-fail '@HEX_BIN@' "$out/bin/voicebuddy"
   '';
 
   postFixup = ''
-    wrapProgram $out/bin/hex \
+    wrapProgram $out/bin/voicebuddy \
       --prefix PATH : ${lib.makeBinPath runtimePackages} \
       --prefix LD_LIBRARY_PATH : ${runtimeEnv.LD_LIBRARY_PATH} \
       --set ALSA_PLUGIN_DIR ${runtimeEnv.ALSA_PLUGIN_DIR}
@@ -296,9 +302,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   meta = {
     description = "Local-first voice dictation (Linux beta)";
-    homepage = "https://anoma.ly/hex/";
+    homepage = "https://github.com/junyudev/superhex";
     license = lib.licenses.mit;
-    mainProgram = "hex";
+    mainProgram = "voicebuddy";
     platforms = [
       "x86_64-linux"
       "aarch64-linux"

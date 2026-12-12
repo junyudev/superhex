@@ -23,7 +23,7 @@ use crate::meeting::query::{Library, ListQuery, OffsetRange, SearchQuery, Transc
 
 const RESOURCE_SCHEME: &str = "hex-meeting://";
 
-const INSTRUCTIONS: &str = "Locally recorded Hex meetings (calls captured on this Mac). \
+const INSTRUCTIONS: &str = "Locally recorded VoiceBuddy meetings (calls captured on this Mac). \
 Speakers are `You` (this Mac's microphone) and `Them` (everyone else, system audio); individual \
 remote speakers are not separated. Transcripts come from local speech recognition and contain \
 misheard words, so search is stemmed and fuzzy by default. Typical flow: list_meetings or \
@@ -307,7 +307,8 @@ impl ServerHandler for MeetingServer {
                 .build(),
         )
         .with_server_info(
-            Implementation::new("hex-meetings", crate::VERSION).with_title("Hex Meetings"),
+            Implementation::new("voicebuddy-meetings", crate::VERSION)
+                .with_title("VoiceBuddy Meetings"),
         )
         .with_instructions(INSTRUCTIONS)
     }

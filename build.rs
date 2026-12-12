@@ -195,14 +195,18 @@ fn x86_baseline() {
     println!("cargo::rustc-cfg=hex_x86_ivybridge");
 }
 
-/// The version Hex reports (`HEX_BUILD_VERSION`): the crate version, which
-/// the Release workflow stamps (scripts/set-crate-version.sh), else, for any
+/// The version Hex reports (`HEX_BUILD_VERSION`): VoiceBuddy's own version
+/// (`app/version.txt`), else the crate version, which the Release workflow
+/// stamps (scripts/set-crate-version.sh), else, for any
 /// other build of the unstamped `0.0.0`, `0.0.0-dev-local-<commit>` with
 /// `-dirty` for uncommitted changes (`0.0.0-dev-local` without git, as in Nix).
 /// It counts as a dev build, so it follows the dev channel's current release.
 fn build_version() -> String {
     println!("cargo:rerun-if-env-changed=HEX_VERSION");
-    let version = std::env::var("CARGO_PKG_VERSION").unwrap();
+    println!("cargo:rerun-if-changed=app/version.txt");
+    let version = std::fs::read_to_string("app/version.txt")
+        .map(|version| version.trim().to_owned())
+        .unwrap_or_else(|_| std::env::var("CARGO_PKG_VERSION").unwrap());
     // CI builds name their version in HEX_VERSION and check `hex --version`
     // against it, test builds included (they name the crate version).
     if let Some(named) = std::env::var("HEX_VERSION")
@@ -306,7 +310,7 @@ fn build_commit(version: &str) {
 fn embed_windows_resources() {
     let manifest_dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let output_dir = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    let icon = manifest_dir.join("resources/windows/hex.ico");
+    let icon = manifest_dir.join("resources/windows/voicebuddy.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
     let version = std::env::var("CARGO_PKG_VERSION").unwrap();
     let numeric = version
@@ -330,12 +334,12 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "FileDescription", "Hex"
-      VALUE "ProductName", "Hex"
+      VALUE "FileDescription", "VoiceBuddy"
+      VALUE "ProductName", "VoiceBuddy"
       VALUE "FileVersion", "{version}"
       VALUE "ProductVersion", "{version}"
-      VALUE "OriginalFilename", "hex.exe"
-      VALUE "InternalName", "hex"
+      VALUE "OriginalFilename", "voicebuddy.exe"
+      VALUE "InternalName", "voicebuddy"
     END
   END
   BLOCK "VarFileInfo"
@@ -351,7 +355,7 @@ END
         &manifest,
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="Anomaly.Hex" version="1.0.0.0" processorArchitecture="*"/>
+  <assemblyIdentity type="win32" name="app.jyu.voicebuddy" version="1.0.0.0" processorArchitecture="*"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

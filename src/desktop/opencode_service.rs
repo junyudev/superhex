@@ -1044,12 +1044,12 @@ pub(crate) mod tests {
             )
             .unwrap();
         let (headers, _) = server.join().unwrap().remove(0);
-        let linux = "/home/user/.local/share/hex/opencode";
+        let linux = "/home/user/.local/share/voicebuddy/opencode";
         assert!(headers.contains(&format!(
             "x-opencode-directory: {}\r\n",
             encode_uri_component(linux)
         )));
-        assert!(root.join("home/.local/share/hex/opencode").is_dir());
+        assert!(root.join("home/.local/share/voicebuddy/opencode").is_dir());
         assert!(!windows.exists(), "the Windows workspace stays untouched");
         assert_eq!(response.status, 200);
         fs::remove_dir_all(root).unwrap();
@@ -1077,7 +1077,7 @@ pub(crate) mod tests {
             )
         };
         assert!(request().is_err());
-        let workspace = root.join("home/.local/share/hex/opencode");
+        let workspace = root.join("home/.local/share/voicebuddy/opencode");
         assert!(workspace.is_dir());
         fs::remove_dir_all(&workspace).unwrap();
         assert!(request().is_err());
@@ -1114,7 +1114,7 @@ pub(crate) mod tests {
                 .status
         };
         assert_eq!(request(), 404);
-        let workspace = root.join("home/.local/share/hex/opencode");
+        let workspace = root.join("home/.local/share/voicebuddy/opencode");
         assert!(workspace.is_dir());
         fs::remove_dir_all(&workspace).unwrap();
         assert_eq!(request(), 404);

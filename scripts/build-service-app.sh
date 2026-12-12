@@ -5,12 +5,13 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 team_id=${HEX_TEAM_ID:?Set HEX_TEAM_ID to the Apple Developer signing team}
 . "$root/scripts/macos-signing.sh"
 identity=$(hex_codesign_identity "$team_id")
-bundle="$root/target/HEX Service.app"
-executable="$bundle/Contents/MacOS/hex-service"
+bundle="$root/target/VoiceBuddy Service.app"
+executable="$bundle/Contents/MacOS/voicebuddy-service"
 version=$(hex_version "$root")
 build_number=$(hex_build_number "$version")
 
-cargo build --release --manifest-path "$root/Cargo.toml"
+cd "$root"
+HEX_LOCAL_BUILD=1 HEX_COMMIT=$(git rev-parse HEAD) cargo build --locked --release --manifest-path "$root/Cargo.toml"
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS"
 cp "$root/target/release/hex" "$executable"

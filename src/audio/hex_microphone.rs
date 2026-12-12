@@ -12,10 +12,10 @@ use crate::audio::voice_filter::{
     DictationSpan, HexMicEngine, ModeSpec, StageSpec, VoiceFilterMode,
 };
 
-const HEX_MICROPHONE_NAME: &str = "Hex Microphone";
-const HEX_MICROPHONE_UID: &str = "anomaly.hex.microphone";
-const HEX_MICROPHONE_SINK_NAME: &str = "Hex Microphone (Internal Sink)";
-const HEX_MICROPHONE_SINK_UID: &str = "anomaly.hex.microphone.sink";
+const HEX_MICROPHONE_NAME: &str = "VoiceBuddy Microphone";
+const HEX_MICROPHONE_UID: &str = "app.jyu.voicebuddy.microphone";
+const HEX_MICROPHONE_SINK_NAME: &str = "VoiceBuddy Microphone (Internal Sink)";
+const HEX_MICROPHONE_SINK_UID: &str = "app.jyu.voicebuddy.microphone.sink";
 const HEX_MICROPHONE_SAMPLE_RATE: u32 = 48_000;
 
 /// Capacity of the lock-free capture-to-sink ring buffer in 48 kHz mono samples (~341 ms).
@@ -34,7 +34,17 @@ pub fn is_hex_virtual_device_name(name: &str) -> bool {
     let trimmed = name.trim();
     trimmed.eq_ignore_ascii_case(HEX_MICROPHONE_NAME)
         || trimmed.eq_ignore_ascii_case(HEX_MICROPHONE_SINK_NAME)
-        || trimmed.to_ascii_lowercase().starts_with("hex microphone")
+        || [
+            "voicebuddy microphone",
+            "superhex microphone",
+            "hex microphone",
+        ]
+        .iter()
+        .any(|prefix| {
+            trimmed
+                .get(..prefix.len())
+                .is_some_and(|s| s.eq_ignore_ascii_case(prefix))
+        })
 }
 
 /// Lock-free single-producer single-consumer ring buffer for real-time audio handoff.
@@ -543,10 +553,10 @@ impl LinearResampler {
 
 // ── Status, Bundled Driver Discovery, and Privileged Install/Uninstall ──────
 
-const INSTALLED_DRIVER_PATH: &str = "/Library/Audio/Plug-Ins/HAL/HexMicrophone.driver";
-const EXPECTED_DRIVER_BUNDLE_ID: &str = "anomaly.hex.microphone.driver";
-/// A Developer ID application from Anomaly's team (`5NZ4Q7NXJ4`) named
-/// `anomaly.hex.microphone.driver`: what `app/update-requirement.txt`
+const INSTALLED_DRIVER_PATH: &str = "/Library/Audio/Plug-Ins/HAL/VoiceBuddyMicrophone.driver";
+const EXPECTED_DRIVER_BUNDLE_ID: &str = "app.jyu.voicebuddy.microphone.driver";
+/// A Developer ID application from VoiceBuddy's team (`8HGUT3HC4Z`) named
+/// `app.jyu.voicebuddy.microphone.driver`: what `app/update-requirement.txt`
 /// requires of `Hex.app`, minus `notarized`, since notarization is the
 /// app's and a nested plug-in has no ticket of its own. The release build
 /// signs the driver with the same identity it signs `Hex.app` with.
@@ -568,15 +578,15 @@ const INSTALL_DRIVER_APPLESCRIPT: &str = r#"on run argv
     set srcPath to quoted form of (item 1 of argv)
     set requirement to quoted form of (item 2 of argv)
     set dstDir to "'/Library/Audio/Plug-Ins/HAL'"
-    set dstPath to "'/Library/Audio/Plug-Ins/HAL/HexMicrophone.driver'"
-    set tmpPath to "'/Library/Audio/Plug-Ins/HAL/.HexMicrophone.driver.staging'"
+    set dstPath to "'/Library/Audio/Plug-Ins/HAL/VoiceBuddyMicrophone.driver'"
+    set tmpPath to "'/Library/Audio/Plug-Ins/HAL/.VoiceBuddyMicrophone.driver.staging'"
     do shell script "/bin/mkdir -p " & dstDir & " && /bin/rm -rf " & tmpPath & " && if [ -d " & srcPath & " ] && [ ! -L " & srcPath & " ]; then :; else echo 'The bundled driver is not a directory' 1>&2; exit 1; fi && /usr/bin/ditto --noacl --noqtn " & srcPath & " " & tmpPath & " && /usr/sbin/chown -R root:wheel " & tmpPath & " && /bin/chmod -R u+rwX,go+rX,go-w " & tmpPath & " && if [ -n " & requirement & " ]; then /usr/bin/codesign --verify --deep --strict -R=" & requirement & " " & tmpPath & " || { echo \"The driver is not signed by Anomaly's Developer ID\" 1>&2; /bin/rm -rf " & tmpPath & "; exit 1; }; fi && /bin/rm -rf " & dstPath & " && /bin/mv " & tmpPath & " " & dstPath & " && (/bin/launchctl kickstart -k system/com.apple.audio.coreaudiod || /usr/bin/killall coreaudiod)" with administrator privileges
 end run"#;
 
 /// Fixed AppleScript for driver removal. Takes no arguments and touches only
 /// `/Library/Audio/Plug-Ins/HAL/HexMicrophone.driver`.
 #[cfg(target_os = "macos")]
-const UNINSTALL_DRIVER_APPLESCRIPT: &str = r#"do shell script "/bin/rm -rf '/Library/Audio/Plug-Ins/HAL/HexMicrophone.driver' '/Library/Audio/Plug-Ins/HAL/.HexMicrophone.driver.staging' && (/bin/launchctl kickstart -k system/com.apple.audio.coreaudiod || /usr/bin/killall coreaudiod)" with administrator privileges"#;
+const UNINSTALL_DRIVER_APPLESCRIPT: &str = r#"do shell script "/bin/rm -rf '/Library/Audio/Plug-Ins/HAL/VoiceBuddyMicrophone.driver' '/Library/Audio/Plug-Ins/HAL/.VoiceBuddyMicrophone.driver.staging' && (/bin/launchctl kickstart -k system/com.apple.audio.coreaudiod || /usr/bin/killall coreaudiod)" with administrator privileges"#;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DriverActionState {
@@ -665,10 +675,10 @@ fn read_driver_bundle_version(bundle_dir: &std::path::Path) -> Option<String> {
 }
 
 fn validate_driver_bundle(bundle_dir: &std::path::Path) -> Result<String, String> {
-    if bundle_dir.file_name().and_then(|s| s.to_str()) != Some("HexMicrophone.driver") {
+    if bundle_dir.file_name().and_then(|s| s.to_str()) != Some("VoiceBuddyMicrophone.driver") {
         return Err("Invalid driver bundle name".into());
     }
-    let binary = bundle_dir.join("Contents/MacOS/HexMicrophoneDriver");
+    let binary = bundle_dir.join("Contents/MacOS/VoiceBuddyMicrophoneDriver");
     if !binary.is_file() {
         return Err("Driver executable is missing from bundle".into());
     }
@@ -778,22 +788,22 @@ fn driver_candidate_paths() -> Vec<(DriverLocation, PathBuf)> {
     if let Some(contents_dir) = running_bundle_contents() {
         paths.push((
             DriverLocation::Bundle,
-            contents_dir.join("Library/HexMicrophone.driver"),
+            contents_dir.join("Library/VoiceBuddyMicrophone.driver"),
         ));
         paths.push((
             DriverLocation::Bundle,
-            contents_dir.join("Resources/HexMicrophone.driver"),
+            contents_dir.join("Resources/VoiceBuddyMicrophone.driver"),
         ));
     }
     if let Some(home) = crate::app_paths::home_dir() {
         paths.push((
             DriverLocation::Cache,
-            home.join("Library/Caches/hex-mic/HexMicrophone.driver"),
+            home.join("Library/Caches/voicebuddy-mic/VoiceBuddyMicrophone.driver"),
         ));
     }
     paths.push((
         DriverLocation::Bundle,
-        PathBuf::from("/Applications/Hex.app/Contents/Library/HexMicrophone.driver"),
+        PathBuf::from("/Applications/VoiceBuddy.app/Contents/Library/VoiceBuddyMicrophone.driver"),
     ));
     paths
 }
@@ -830,7 +840,7 @@ fn select_driver_candidate(
             (DriverLocation::Bundle, DriverCandidate::Installable) => return Ok(path),
             (DriverLocation::Bundle, DriverCandidate::Invalid(reason)) => {
                 return Err(format!(
-                    "Bundled HexMicrophone.driver is not installable: {reason}"
+                    "Bundled VoiceBuddyMicrophone.driver is not installable: {reason}"
                 ));
             }
             (DriverLocation::Bundle, DriverCandidate::Missing) => {}
@@ -843,11 +853,11 @@ fn select_driver_candidate(
     }
     match cache_failure {
         Some(reason) => Err(format!(
-            "The cached HexMicrophone.driver is not installable: {reason}"
+            "The cached VoiceBuddyMicrophone.driver is not installable: {reason}"
         )),
-        None if shipped => Err("Bundled HexMicrophone.driver was not found in Hex.app".into()),
+        None if shipped => Err("Bundled VoiceBuddyMicrophone.driver was not found in VoiceBuddy.app".into()),
         None => {
-            Err("HexMicrophone.driver was not found in Hex.app or ~/Library/Caches/hex-mic".into())
+            Err("VoiceBuddyMicrophone.driver was not found in VoiceBuddy.app or ~/Library/Caches/voicebuddy-mic".into())
         }
     }
 }
@@ -884,7 +894,7 @@ fn bundled_driver_version() -> String {
             select_driver_candidate(driver_candidates(false), shipped_build())
                 .ok()
                 .and_then(|path| read_driver_bundle_version(&path))
-                .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+                .unwrap_or_else(|| crate::VERSION.to_string())
         })
         .clone()
 }
@@ -961,7 +971,7 @@ pub fn install_driver_async() {
                     Err(reason) => {
                         tracing::warn!(
                             error = %reason,
-                            "refusing to install the Hex Microphone driver"
+                            "refusing to install the VoiceBuddy Microphone driver"
                         );
                         set_driver_action_state(DriverActionState::Failed(reason));
                         return;
@@ -1052,7 +1062,7 @@ pub fn status() -> HexMicrophoneStatus {
         driver_bundle_installed: false,
         driver_loaded: streaming,
         installed_version: None,
-        bundled_version: env!("CARGO_PKG_VERSION").to_string(),
+        bundled_version: crate::VERSION.to_string(),
         sink_streaming: streaming,
         mic_in_use: false,
         active_apps: Vec::new(),
@@ -1066,7 +1076,7 @@ pub fn status() -> HexMicrophoneStatus {
         driver_bundle_installed: false,
         driver_loaded: false,
         installed_version: None,
-        bundled_version: env!("CARGO_PKG_VERSION").to_string(),
+        bundled_version: crate::VERSION.to_string(),
         sink_streaming: false,
         mic_in_use: false,
         active_apps: Vec::new(),
@@ -1680,9 +1690,13 @@ mod tests {
 
     #[test]
     fn virtual_device_names_are_excluded_from_self_capture() {
+        assert!(is_hex_virtual_device_name("VoiceBuddy Microphone"));
+        assert!(is_hex_virtual_device_name(
+            "VoiceBuddy Microphone (Internal Sink)"
+        ));
+        assert!(is_hex_virtual_device_name("voicebuddy microphone"));
+        assert!(is_hex_virtual_device_name("Superhex Microphone"));
         assert!(is_hex_virtual_device_name("Hex Microphone"));
-        assert!(is_hex_virtual_device_name("Hex Microphone (Internal Sink)"));
-        assert!(is_hex_virtual_device_name("hex microphone"));
         assert!(!is_hex_virtual_device_name("MacBook Pro Microphone"));
         assert!(!is_hex_virtual_device_name("Shure MV7"));
     }
@@ -1710,8 +1724,8 @@ mod tests {
         let mismatch_status = HexMicrophoneStatus {
             driver_bundle_installed: true,
             driver_loaded: true,
-            installed_version: Some("1.0.0".into()),
-            bundled_version: env!("CARGO_PKG_VERSION").into(),
+            installed_version: Some("0.9.0".into()),
+            bundled_version: crate::VERSION.into(),
             sink_streaming: true,
             mic_in_use: false,
             active_apps: Vec::new(),
@@ -1721,7 +1735,7 @@ mod tests {
         assert!(!mismatch_status.is_up_to_date());
 
         let current_status = HexMicrophoneStatus {
-            installed_version: Some(env!("CARGO_PKG_VERSION").into()),
+            installed_version: Some(crate::VERSION.into()),
             ..mismatch_status
         };
         assert!(!current_status.needs_update());
@@ -1730,8 +1744,12 @@ mod tests {
 
     #[test]
     fn a_shipped_build_installs_only_a_valid_bundle_copy() {
-        let bundle = PathBuf::from("/Applications/Hex.app/Contents/Library/HexMicrophone.driver");
-        let cache = PathBuf::from("/Users/example/Library/Caches/hex-mic/HexMicrophone.driver");
+        let bundle = PathBuf::from(
+            "/Applications/VoiceBuddy.app/Contents/Library/VoiceBuddyMicrophone.driver",
+        );
+        let cache = PathBuf::from(
+            "/Users/example/Library/Caches/voicebuddy-mic/VoiceBuddyMicrophone.driver",
+        );
         let select = |candidates: Vec<(DriverLocation, PathBuf, DriverCandidate)>, shipped| {
             select_driver_candidate(candidates, shipped)
         };
@@ -1766,7 +1784,7 @@ mod tests {
             true,
         )
         .unwrap_err();
-        assert!(error.contains("not found in Hex.app"), "{error}");
+        assert!(error.contains("not found in VoiceBuddy.app"), "{error}");
         // A bundle copy that is there but does not validate fails the install
         // rather than falling through to the cache, in any build.
         for shipped in [true, false] {
@@ -1789,7 +1807,7 @@ mod tests {
             )
             .unwrap_err();
             assert!(
-                error.contains("Bundled HexMicrophone.driver is not installable"),
+                error.contains("Bundled VoiceBuddyMicrophone.driver is not installable"),
                 "{error}"
             );
             assert!(error.contains("Developer ID"), "{error}");
@@ -1839,7 +1857,7 @@ mod tests {
     fn minimal_driver_bundle(root: &std::path::Path, name: &str) -> PathBuf {
         let bundle = root.join(name);
         std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
-        std::fs::write(bundle.join("Contents/MacOS/HexMicrophoneDriver"), []).unwrap();
+        std::fs::write(bundle.join("Contents/MacOS/VoiceBuddyMicrophoneDriver"), []).unwrap();
         std::fs::write(
             bundle.join("Contents/Info.plist"),
             format!(
@@ -1855,7 +1873,7 @@ mod tests {
     #[test]
     fn a_driver_without_anomalys_signature_is_refused_only_when_verified() {
         let root = std::env::temp_dir().join(format!("hex-mic-candidate-{}", std::process::id()));
-        let bundle = minimal_driver_bundle(&root, "HexMicrophone.driver");
+        let bundle = minimal_driver_bundle(&root, "VoiceBuddyMicrophone.driver");
 
         // The bundle looks right and carries no signature at all: reading it
         // without a signature check (a local build, and the version read on
@@ -1879,7 +1897,7 @@ mod tests {
             ),
             DriverCandidate::Missing
         );
-        std::fs::remove_file(bundle.join("Contents/MacOS/HexMicrophoneDriver")).unwrap();
+        std::fs::remove_file(bundle.join("Contents/MacOS/VoiceBuddyMicrophoneDriver")).unwrap();
         assert!(matches!(
             inspect_driver_candidate(DriverLocation::Bundle, &bundle, false),
             DriverCandidate::Invalid(_)
@@ -1893,7 +1911,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
 
         // A regular file named like the bundle is not one.
-        let file = root.join("file/HexMicrophone.driver");
+        let file = root.join("file/VoiceBuddyMicrophone.driver");
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, []).unwrap();
         assert!(matches!(
@@ -1903,10 +1921,10 @@ mod tests {
 
         #[cfg(unix)]
         {
-            let real = minimal_driver_bundle(&root.join("real"), "HexMicrophone.driver");
+            let real = minimal_driver_bundle(&root.join("real"), "VoiceBuddyMicrophone.driver");
             // A symlink to a valid bundle is refused, so a link swapped into
             // the app bundle is never followed.
-            let link = root.join("link/HexMicrophone.driver");
+            let link = root.join("link/VoiceBuddyMicrophone.driver");
             std::fs::create_dir_all(link.parent().unwrap()).unwrap();
             std::os::unix::fs::symlink(&real, &link).unwrap();
             assert!(matches!(
@@ -1915,7 +1933,7 @@ mod tests {
             ));
             // A dangling symlink fails closed instead of reading as missing,
             // so it cannot fall through to the cache.
-            let dangling = root.join("dangling/HexMicrophone.driver");
+            let dangling = root.join("dangling/VoiceBuddyMicrophone.driver");
             std::fs::create_dir_all(dangling.parent().unwrap()).unwrap();
             std::os::unix::fs::symlink(root.join("nowhere"), &dangling).unwrap();
             assert!(matches!(
@@ -1946,7 +1964,7 @@ mod tests {
         );
         let update = include_str!("../../app/update-requirement.txt");
         assert_eq!(team_id(DRIVER_REQUIREMENT), team_id(update));
-        assert_eq!(team_id(DRIVER_REQUIREMENT), Some("5NZ4Q7NXJ4"));
+        assert_eq!(team_id(DRIVER_REQUIREMENT), Some("8HGUT3HC4Z"));
     }
 
     #[cfg(target_os = "macos")]
@@ -1992,12 +2010,13 @@ mod tests {
             .expect("run build-hex-microphone-driver.sh");
         assert!(status.success(), "driver build script must succeed");
 
-        let dylib_path = out_dir.join("HexMicrophone.driver/Contents/MacOS/HexMicrophoneDriver");
+        let dylib_path =
+            out_dir.join("VoiceBuddyMicrophone.driver/Contents/MacOS/VoiceBuddyMicrophoneDriver");
         assert!(dylib_path.exists(), "built driver binary must exist");
         assert_eq!(
-            read_driver_bundle_version(&out_dir.join("HexMicrophone.driver")).as_deref(),
-            Some(env!("CARGO_PKG_VERSION")),
-            "the build script stamps the crate version into the driver"
+            read_driver_bundle_version(&out_dir.join("VoiceBuddyMicrophone.driver")).as_deref(),
+            Some(crate::VERSION),
+            "the build script stamps VoiceBuddy's version into the driver"
         );
 
         #[repr(C)]

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!--
+    VoiceBuddy's tray mark as a symbolic icon: the bear's head with its eyes
+    cut out, drawn in the panel's text color.
+
+    Plasma 6 loads this icon name with the panel's own palette and recolors it
+    through KDE's current-color-scheme stylesheet. GNOME's AppIndicator
+    extension and Waybar recolor it because its name ends in -symbolic, not
+    through that stylesheet. Hosts that do not recolor it show this default,
+    chosen like the tray pixmap from the desktop's color-scheme preference.
+
+    X-Hex-Managed=true
+  -->
+  <style id="current-color-scheme" type="text/css">.ColorScheme-Text { color:#ffffff; }</style>
+  <path class="ColorScheme-Text" fill="currentColor" fill-rule="evenodd" transform="translate(16 16) rotate(-12) scale(0.02712) translate(0 30)" d="M -262 -380 A 118 118 0 0 0 -380 -262 A 118 118 0 0 0 -353.09 -187.28 C -382.84 -138.66 -400 -81.41 -400 -20 L -400 20 C -400 197.27 -257.27 340 -80 340 L 80 340 C 257.27 340 400 197.27 400 20 L 400 -20 C 400 -81.41 382.84 -138.66 353.09 -187.28 A 118 118 0 0 0 380 -262 A 118 118 0 0 0 262 -380 A 118 118 0 0 0 164.85 -328.63 C 137.83 -335.99 109.41 -340 80 -340 L -80 -340 C -109.34 -340 -137.71 -336.01 -164.67 -328.67 A 118 118 0 0 0 -262 -380 z M-150 -8.0A42.0 42.0 0 0 1 -66 -8.0V78.0A42.0 42.0 0 0 1 -150 78.0ZM140 -8.0A42.0 42.0 0 0 1 224 -8.0V78.0A42.0 42.0 0 0 1 140 78.0Z"/>
+</svg>
