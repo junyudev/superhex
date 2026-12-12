@@ -12,7 +12,7 @@ const platformPackage = (): string => {
   }
   throw new HexError(
     "startup-failed",
-    `HEX does not include a helper for ${process.platform}-${process.arch}`,
+    `VoiceBuddy does not include a helper for ${process.platform}-${process.arch}`,
   )
 }
 
@@ -22,15 +22,15 @@ const packagedExecutable = (): string => {
   try {
     manifest = require.resolve(`${packageName}/package.json`)
   } catch (cause) {
-    throw new HexError("startup-failed", `The included HEX helper package ${packageName} is unavailable`, {
+    throw new HexError("startup-failed", `The included VoiceBuddy helper package ${packageName} is unavailable`, {
       cause,
     })
   }
-  const executable = resolve(dirname(manifest), "bin", "hex-service")
+  const executable = resolve(dirname(manifest), "bin", "voicebuddy-service")
   try {
     accessSync(executable, constants.X_OK)
   } catch (cause) {
-    throw new HexError("startup-failed", `The included HEX helper is not executable: ${executable}`, {
+    throw new HexError("startup-failed", `The included VoiceBuddy helper is not executable: ${executable}`, {
       cause,
     })
   }

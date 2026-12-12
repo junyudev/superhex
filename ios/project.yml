@@ -1,7 +1,8 @@
 name: HEXMobile
 options:
+  preGenCommand: python3 scripts/voicebuddy-catalog.py
   minimumXcodeGenVersion: 2.46.0
-  bundleIdPrefix: anomaly.hex
+  bundleIdPrefix: app.jyu.voicebuddy
   deploymentTarget:
     iOS: "18.0"
   xcodeVersion: "2660"
@@ -14,7 +15,7 @@ packages:
     traits: []
 settings:
   base:
-    DEVELOPMENT_TEAM: 5NZ4Q7NXJ4
+    DEVELOPMENT_TEAM: ""
     SWIFT_VERSION: 6.0
     # The compiler finds the interface's strings for the String Catalogs (Localizable.xcstrings).
     SWIFT_EMIT_LOC_STRINGS: YES
@@ -24,7 +25,9 @@ targets:
     type: application
     platform: iOS
     sources:
-      - HEXMobile
+      - path: HEXMobile
+        excludes: [Localizable.xcstrings]
+      - .voicebuddy/Localizable.xcstrings
       - HEXShared
       - HEXActivity
       - path: ../app/AppIcon.icon
@@ -35,23 +38,18 @@ targets:
         embed: true
       - target: HEXWidgets
         embed: true
-    configFiles:
-      Debug: HEXMobile/Feedback.xcconfig
-      Release: HEXMobile/Feedback.xcconfig
     info:
       path: HEXMobile/Info.plist
       properties:
-        CFBundleDisplayName: Hex
-        # Send feedback's report key, from the build setting (HEXMobile/Feedback.xcconfig).
-        BellhopReportKey: $(BELLHOP_REPORT_KEY)
+        CFBundleDisplayName: VoiceBuddy
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CADisableMinimumFrameDurationOnPhone: true
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
-            CFBundleURLName: anomaly.hex.mobile.keyboard-session
+            CFBundleURLName: app.jyu.voicebuddy.mobile.keyboard-session
             CFBundleURLSchemes:
-              - hex-dictation
+              - voicebuddy-dictation
         # Hex words files (docs/specs/hex-words.md): AirDrop, Files and Open in Hex copy them
         # into Documents/Inbox, and the review sheet reads them (HexInbox).
         CFBundleDocumentTypes:
@@ -71,8 +69,8 @@ targets:
                 - hexwords
               public.mime-type:
                 - application/vnd.anomaly.hex-words+json
-        NSMicrophoneUsageDescription: Hex turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
-        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition to turn what you say into text. Nothing you say is sent to a server.
+        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose GPT, which sends recordings to OpenAI.
+        NSSpeechRecognitionUsageDescription: VoiceBuddy uses Apple Speech for local dictation on this iPhone.
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
@@ -93,14 +91,14 @@ targets:
         ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_ENTITLEMENTS: HEXMobile/HEXMobile.entitlements
+        CODE_SIGN_ENTITLEMENTS: VoiceBuddy.entitlements
         CURRENT_PROJECT_VERSION: 1
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: 9.0.0
         TARGETED_DEVICE_FAMILY: "1"
         OTHER_LDFLAGS: $(inherited) -weak_framework FoundationModels
         OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-autolink-framework -Xfrontend FoundationModels
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile
+        PRODUCT_BUNDLE_IDENTIFIER: app.jyu.voicebuddy.mobile
         PRODUCT_NAME: HEX
     postBuildScripts:
       - name: Audit public privacy boundary
@@ -121,16 +119,16 @@ targets:
       - HEXShared
       # The app's String Catalog, so the keyboard's words (the Hex key menu first) follow
       # the iPhone's language where Hex is translated.
-      - HEXMobile/Localizable.xcstrings
+      - .voicebuddy/Localizable.xcstrings
     dependencies:
       # Dictation › Speech model in keyboard: Parakeet in the keyboard (KeyboardParakeet).
       - package: FluidAudio
     info:
       path: HEXKeyboard/Info.plist
       properties:
-        CFBundleDisplayName: Hex Keyboard
-        NSMicrophoneUsageDescription: Hex turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
-        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition to turn what you say into text. Nothing you say is sent to a server.
+        CFBundleDisplayName: VoiceBuddy Keyboard
+        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose GPT, which sends recordings to OpenAI.
+        NSSpeechRecognitionUsageDescription: VoiceBuddy uses Apple Speech for local dictation on this iPhone.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -144,14 +142,14 @@ targets:
     settings:
       base:
         APPLICATION_EXTENSION_API_ONLY: YES
-        CODE_SIGN_ENTITLEMENTS: HEXKeyboard/HEXKeyboard.entitlements
+        CODE_SIGN_ENTITLEMENTS: VoiceBuddy.entitlements
         COREML_CODEGEN_LANGUAGE: None
         CODE_SIGN_STYLE: Automatic
         CURRENT_PROJECT_VERSION: 1
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: 9.0.0
         TARGETED_DEVICE_FAMILY: "1"
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: app.jyu.voicebuddy.mobile.keyboard
         PRODUCT_NAME: HEXKeyboard
         SKIP_INSTALL: YES
   HEXWidgets:
@@ -164,7 +162,7 @@ targets:
     info:
       path: HEXWidgets/Info.plist
       properties:
-        CFBundleDisplayName: Hex
+        CFBundleDisplayName: VoiceBuddy
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -177,7 +175,7 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: 9.0.0
         TARGETED_DEVICE_FAMILY: "1"
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: app.jyu.voicebuddy.mobile.widgets
         PRODUCT_NAME: HEXWidgets
         SKIP_INSTALL: YES
   HEXMobileTests:
@@ -202,7 +200,7 @@ targets:
         BUNDLE_LOADER: $(TEST_HOST)
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.tests
+        PRODUCT_BUNDLE_IDENTIFIER: app.jyu.voicebuddy.mobile.tests
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/HEX.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HEX
   # Internal-only host. Neither public target includes HEXResearch sources or its flag.
   HEXMobileResearch:
@@ -210,7 +208,8 @@ targets:
     platform: iOS
     sources:
       - path: HEXMobile
-        excludes: [Info.plist, PrivacyInfo.xcprivacy]
+        excludes: [Info.plist, PrivacyInfo.xcprivacy, Localizable.xcstrings]
+      - .voicebuddy/Localizable.xcstrings
       - HEXResearch
       - HEXShared
       - HEXActivity
@@ -220,21 +219,16 @@ targets:
       - package: FluidAudio
       - target: HEXKeyboardResearch
         embed: true
-    configFiles:
-      Debug: HEXMobile/Feedback.xcconfig
-      Release: HEXMobile/Feedback.xcconfig
     info:
       path: HEXResearch/Info.plist
       properties:
-        CFBundleDisplayName: Hex Research
-        # Send feedback's report key, from the build setting (HEXMobile/Feedback.xcconfig).
-        BellhopReportKey: $(BELLHOP_REPORT_KEY)
+        CFBundleDisplayName: VoiceBuddy Research
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CADisableMinimumFrameDurationOnPhone: true
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
-            CFBundleURLName: anomaly.hex.mobile.keyboard-session
+            CFBundleURLName: app.jyu.voicebuddy.mobile.keyboard-session
             CFBundleURLSchemes:
               - hex-research-dictation
         # Hex words files (docs/specs/hex-words.md): AirDrop, Files and Open in Hex copy them
@@ -256,8 +250,8 @@ targets:
                 - hexwords
               public.mime-type:
                 - application/vnd.anomaly.hex-words+json
-        NSMicrophoneUsageDescription: Hex turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
-        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition to turn what you say into text. Nothing you say is sent to a server.
+        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose GPT, which sends recordings to OpenAI.
+        NSSpeechRecognitionUsageDescription: VoiceBuddy uses Apple Speech for local dictation on this iPhone.
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
@@ -278,14 +272,14 @@ targets:
         ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_ENTITLEMENTS: HEXMobile/HEXMobile.entitlements
+        CODE_SIGN_ENTITLEMENTS: VoiceBuddy.entitlements
         CURRENT_PROJECT_VERSION: 1
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: 9.0.0
         TARGETED_DEVICE_FAMILY: "1"
         OTHER_LDFLAGS: $(inherited) -weak_framework FoundationModels
         OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-autolink-framework -Xfrontend FoundationModels
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.research
+        PRODUCT_BUNDLE_IDENTIFIER: app.jyu.voicebuddy.mobile.research
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) HEX_RESEARCH
         PRODUCT_NAME: HEXResearch
         SWIFT_EMIT_LOC_STRINGS: NO
@@ -303,16 +297,16 @@ targets:
       - HEXShared
       # The app's String Catalog, so the keyboard's words (the Hex key menu first) follow
       # the iPhone's language where Hex is translated.
-      - HEXMobile/Localizable.xcstrings
+      - .voicebuddy/Localizable.xcstrings
     dependencies:
       # Dictation › Speech model in keyboard: Parakeet in the keyboard (KeyboardParakeet).
       - package: FluidAudio
     info:
       path: HEXResearchKeyboard/Info.plist
       properties:
-        CFBundleDisplayName: Hex Research Keyboard
-        NSMicrophoneUsageDescription: Hex turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
-        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition to turn what you say into text. Nothing you say is sent to a server.
+        CFBundleDisplayName: VoiceBuddy Research Keyboard
+        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose GPT, which sends recordings to OpenAI.
+        NSSpeechRecognitionUsageDescription: VoiceBuddy uses Apple Speech for local dictation on this iPhone.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -326,14 +320,14 @@ targets:
     settings:
       base:
         APPLICATION_EXTENSION_API_ONLY: YES
-        CODE_SIGN_ENTITLEMENTS: HEXKeyboard/HEXKeyboard.entitlements
+        CODE_SIGN_ENTITLEMENTS: VoiceBuddy.entitlements
         COREML_CODEGEN_LANGUAGE: None
         CODE_SIGN_STYLE: Automatic
         CURRENT_PROJECT_VERSION: 1
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: 9.0.0
         TARGETED_DEVICE_FAMILY: "1"
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.research.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: app.jyu.voicebuddy.mobile.research.keyboard
         PRODUCT_NAME: HEXKeyboardResearch
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) HEX_RESEARCH
         SWIFT_EMIT_LOC_STRINGS: NO
@@ -350,7 +344,7 @@ targets:
         BUNDLE_LOADER: $(TEST_HOST)
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.research.tests
+        PRODUCT_BUNDLE_IDENTIFIER: app.jyu.voicebuddy.mobile.research.tests
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) HEX_RESEARCH
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/HEXResearch.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HEXResearch
   HEXResearchUITests:
@@ -364,6 +358,6 @@ targets:
       base:
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.research.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: app.jyu.voicebuddy.mobile.research.uitests
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) HEX_RESEARCH
         TEST_TARGET_NAME: HEXMobileResearch

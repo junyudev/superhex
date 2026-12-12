@@ -98,7 +98,7 @@ impl Toolbar {
 
 /// Adds the toolbar, hidden.
 pub(crate) fn install<S: 'static>(app: &mut rune::App<S>) -> OverlayHandle<Toolbar> {
-    let spec = rune::OverlaySpec::new("Hex recording toolbar", SIZE, view)
+    let spec = rune::OverlaySpec::new("VoiceBuddy recording toolbar", SIZE, view)
         .edge(rune::ScreenEdge::Bottom)
         .margin(MARGIN)
         .align(rune::Align::Center)

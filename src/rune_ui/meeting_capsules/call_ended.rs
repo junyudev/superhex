@@ -24,8 +24,8 @@ use crate::desktop::i18n::{tr, tr_fill};
 use crate::meeting::detection::AUTO_STOP_GRACE;
 
 /// The call-ended capsule's window width, room for its lines beside its
-/// buttons.
-pub(super) const PANEL_WIDTH: f32 = 460.0;
+/// buttons: "VoiceBuddy is still recording." needs 44 pt more than Hex's.
+pub(super) const PANEL_WIDTH: f32 = 528.0;
 
 /// The call app's icon (or rounded-rect fallback tile) inside the ring.
 pub(super) const ICON_SIZE: f32 = 26.0;

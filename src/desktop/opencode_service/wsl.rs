@@ -138,7 +138,7 @@ impl WslHome {
         self.unc
             .join(".local")
             .join("share")
-            .join("hex")
+            .join("voicebuddy")
             .join("opencode")
     }
 
@@ -150,7 +150,7 @@ impl WslHome {
 
     /// Hex's workspace as the service in WSL sees it.
     fn linux_workspace(&self) -> String {
-        format!("{}/.local/share/hex/opencode", self.linux)
+        format!("{}/.local/share/voicebuddy/opencode", self.linux)
     }
 
     /// `host` as a server in this distribution sees it, using the
@@ -756,7 +756,7 @@ mod tests {
         assert_eq!(trimmed.linux, "/home/user");
         assert_eq!(
             localhost.linux_workspace(),
-            "/home/user/.local/share/hex/opencode"
+            "/home/user/.local/share/voicebuddy/opencode"
         );
     }
 
@@ -802,16 +802,16 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         let home = WslHome::for_test(root.join("home"), "/home/user");
         assert_eq!(home.state_dir(), root.join("home/.local/state/opencode"));
-        let workspace = root.join("home/.local/share/hex/opencode");
+        let workspace = root.join("home/.local/share/voicebuddy/opencode");
         assert_eq!(
             home.workspace().unwrap(),
-            "/home/user/.local/share/hex/opencode"
+            "/home/user/.local/share/voicebuddy/opencode"
         );
         assert!(workspace.is_dir());
         fs::remove_dir_all(&workspace).unwrap();
         assert_eq!(
             home.workspace().unwrap(),
-            "/home/user/.local/share/hex/opencode"
+            "/home/user/.local/share/voicebuddy/opencode"
         );
         assert!(
             !workspace.exists(),

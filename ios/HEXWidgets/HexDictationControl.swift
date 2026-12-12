@@ -4,16 +4,16 @@ import WidgetKit
 
 @available(iOS 18.0, *)
 struct HexDictationControl: ControlWidget {
-    static let kind = "anomaly.hex.mobile.control.dictate"
+    static let kind = "app.jyu.voicebuddy.mobile.control.dictate"
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind) {
             ControlWidgetButton(action: ToggleHexControlIntent()) {
                 Label("Dictate", systemImage: "mic.fill")
-                Text("Hex")
+                Text("VoiceBuddy")
             }
         }
-        .displayName("Dictate with Hex")
-        .description("Starts or finishes on-device dictation and copies the text.")
+        .displayName("Dictate with VoiceBuddy")
+        .description("Starts or finishes dictation and copies the text.")
     }
 }

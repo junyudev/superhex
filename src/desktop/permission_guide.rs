@@ -152,6 +152,7 @@ pub(crate) fn running_bundle_id() -> String {
     let len = unsafe { hex_running_app_bundle_id(buf.as_mut_ptr(), buf.len()) };
     if len > 0
         && let Ok(id) = std::str::from_utf8(&buf[..len])
+        && id == default_mac_bundle_id(option_env!("HEX_TEST_BUILD"))
     {
         return id.to_owned();
     }

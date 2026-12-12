@@ -36,7 +36,7 @@ const PROMPT_PX: f32 = METRICS.row_px - PROMPT_INSET;
 /// How long a row says Copied.
 const COPIED_FOR: Duration = Duration::from_secs(2);
 /// The command the sheet's MCP row copies.
-const MCP_COMMAND: &str = "hex mcp";
+const MCP_COMMAND: &str = "voicebuddy mcp";
 
 /// One thing to say to an agent. A press copies [`Prompt::text`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -84,8 +84,8 @@ impl Prompt {
                 tr("Copies agent instructions with anoma.ly/hex/skill.md"),
                 false,
             ),
-            Self::Vocabulary => ("hex history · hex vocabulary add", true),
-            Self::Meeting => ("hex meetings show latest", true),
+            Self::Vocabulary => ("voicebuddy history · voicebuddy vocabulary add", true),
+            Self::Meeting => ("voicebuddy meetings show latest", true),
         }
     }
 
@@ -94,13 +94,13 @@ impl Prompt {
     pub(super) const fn text(self) -> &'static str {
         match self {
             Self::Teach => {
-                "Read https://anoma.ly/hex/skill.md and run `hex status --json` and `hex settings list --json`, then teach me what Hex can do and help me configure it for how I work."
+                "Read https://voicebuddy.jyu.app/skill.md and run `voicebuddy status --json` and `voicebuddy settings list --json`, then teach me what VoiceBuddy can do and help me configure it for how I work."
             }
             Self::Vocabulary => {
-                "Read my recent Hex dictation history (`hex history --since 7d --json`), find any words or names it keeps mishearing, and add them to my Hex vocabulary using `hex vocabulary add`."
+                "Read my recent VoiceBuddy dictation history (`voicebuddy history --since 7d --json`), find any words or names it keeps mishearing, and add them to my VoiceBuddy vocabulary using `voicebuddy vocabulary add`."
             }
             Self::Meeting => {
-                "Read my most recent Hex meeting (`hex meetings show latest`) and summarize the key decisions and action items."
+                "Read my most recent VoiceBuddy meeting (`voicebuddy meetings show latest`) and summarize the key decisions and action items."
             }
         }
     }
@@ -320,7 +320,7 @@ impl AgentCard {
             path: home.join(path),
             linked: false,
         };
-        let opencode = ".config/opencode/skills/hex/SKILL.md";
+        let opencode = ".config/opencode/skills/voicebuddy/SKILL.md";
         let foreign = fixture == Fixture::Foreign;
         Self {
             statuses: vec![
@@ -329,17 +329,27 @@ impl AgentCard {
                     Agent::ClaudeCode,
                     true,
                     skills[1],
-                    ".claude/skills/hex/SKILL.md",
+                    ".claude/skills/voicebuddy/SKILL.md",
                 ),
-                agent(Agent::Codex, true, skills[2], ".agents/skills/hex/SKILL.md"),
-                agent(Agent::Pi, false, Missing, ".pi/agent/skills/hex/SKILL.md"),
+                agent(
+                    Agent::Codex,
+                    true,
+                    skills[2],
+                    ".agents/skills/voicebuddy/SKILL.md",
+                ),
+                agent(
+                    Agent::Pi,
+                    false,
+                    Missing,
+                    ".pi/agent/skills/voicebuddy/SKILL.md",
+                ),
             ],
             cli: Some(cli::Status {
                 state: link,
                 path: if foreign {
-                    home.join(".local/bin/hex")
+                    home.join(".local/bin/voicebuddy")
                 } else {
-                    PathBuf::from("/opt/homebrew/bin/hex")
+                    PathBuf::from("/opt/homebrew/bin/voicebuddy")
                 },
                 off_path: foreign,
             }),

@@ -339,7 +339,7 @@ mod tests {
         assert_eq!(copy.title, "OpenCode is unavailable");
         assert_eq!(
             copy.description,
-            "Hex could not load the OpenCode model catalog."
+            "VoiceBuddy could not load the OpenCode model catalog."
         );
         assert_eq!(
             copy.error.as_deref(),
@@ -357,7 +357,7 @@ mod tests {
         assert_eq!(loading.title, "Checking for OpenCode");
         assert_eq!(
             loading.description,
-            "OpenCode transformation will be available after Hex connects to OpenCode."
+            "OpenCode transformation will be available after VoiceBuddy connects to OpenCode."
         );
         assert!(!loading.can_retry);
         assert!(!loading.can_open_setup);

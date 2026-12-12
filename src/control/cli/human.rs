@@ -9,8 +9,20 @@ use crate::dictation::vocabulary::VocabularyEntry;
 use scrawl_capture::model::format_length;
 
 /// Prints `reply` and returns its exit code.
-pub(crate) fn print(reply: ControlReply, output: Output) -> u8 {
+pub(crate) fn print(mut reply: ControlReply, output: Output) -> u8 {
     let code = exit_code(&reply);
+    // Keep transcripts, vocabulary, paths and setting values verbatim.
+    match &mut reply {
+        ControlReply::Done { message, .. } | ControlReply::Error { message, .. } => {
+            *message = crate::brand::text(message).into_owned();
+        }
+        ControlReply::Settings { settings } if output.json => {
+            for setting in settings {
+                setting.about = crate::brand::text(&setting.about).into_owned();
+            }
+        }
+        _ => {}
+    }
     if output.json {
         let response = ControlResponse {
             version: CONTROL_VERSION,
@@ -24,7 +36,7 @@ pub(crate) fn print(reply: ControlReply, output: Output) -> u8 {
     }
     match reply {
         ControlReply::Done { message, .. } => println!("{message}"),
-        ControlReply::Status(report) => print!("{}", human_status(&report)),
+        ControlReply::Status(report) => print!("{}", crate::brand::text(&human_status(&report))),
         ControlReply::Settings { settings } => print!("{}", human_settings(&settings)),
         ControlReply::Models { models } => print!("{}", human_models(&models)),
         ControlReply::Vocabulary { entries } => print!("{}", human_vocabulary(&entries)),
@@ -33,7 +45,7 @@ pub(crate) fn print(reply: ControlReply, output: Output) -> u8 {
         ControlReply::ScrawlCaptureDetail(detail) => print!("{}", human_capture_detail(&detail)),
         ControlReply::ScrawlCaptureRoute { explanation } => print!("{explanation}"),
         ControlReply::Transcript { text } => println!("{text}"),
-        ControlReply::Error { message, .. } => eprintln!("hex: {message}"),
+        ControlReply::Error { message, .. } => eprintln!("voicebuddy: {message}"),
     }
     code
 }
@@ -256,7 +268,10 @@ pub(super) fn human_models(models: &[ModelInfo]) -> String {
 
 pub(super) fn human_vocabulary(entries: &[VocabularyEntry]) -> String {
     if entries.is_empty() {
-        return "The vocabulary is empty; `hex vocabulary add <term>` adds one\n".into();
+        return crate::brand::text(
+            "The vocabulary is empty; `hex vocabulary add <term>` adds one\n",
+        )
+        .into_owned();
     }
     entries
         .iter()

@@ -11,8 +11,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 
 /// A low session priority keeps WirePlumber from choosing Hex
 /// Microphone as the default input, which Hex itself would record.
-const PROPERTIES: &str = "{ media.class = Audio/Source node.name = hex_microphone \
-    node.description = \"Hex Microphone\" application.name = Hex \
+const PROPERTIES: &str = "{ media.class = Audio/Source node.name = voicebuddy_microphone \
+    node.description = \"VoiceBuddy Microphone\" application.name = VoiceBuddy \
     priority.session = 1 priority.driver = 1 }";
 /// Frames per write (11 ms): half the pipe, so one block waits in the
 /// pipe while the next gathers, and large enough that the ring's
@@ -95,11 +95,11 @@ pub(super) fn run_supervisor() {
             Ok(child) => child,
             Err(error) => {
                 let reason = if error.kind() == ErrorKind::NotFound {
-                    "pw-cat was not found; Hex Microphone needs PipeWire".to_string()
+                    "pw-cat was not found; VoiceBuddy Microphone needs PipeWire".to_string()
                 } else {
                     error.to_string()
                 };
-                tracing::warn!(%reason, "could not start the Hex Microphone source");
+                tracing::warn!(%reason, "could not start the VoiceBuddy Microphone source");
                 set_driver_action_state(DriverActionState::Failed(reason));
                 thread::sleep(RETRY);
                 continue;
@@ -123,7 +123,7 @@ pub(super) fn run_supervisor() {
         let writer = thread::Builder::new()
             .name("hex-mic-feed".into())
             .spawn(move || feed(input));
-        tracing::info!("Hex Microphone virtual source started");
+        tracing::info!("VoiceBuddy Microphone virtual source started");
         let started = Instant::now();
         let mut confirmed = false;
         let exited = loop {
@@ -154,11 +154,11 @@ pub(super) fn run_supervisor() {
         match exited {
             Some(status) => {
                 let reason = reason(&stderr, status);
-                tracing::warn!(%reason, "Hex Microphone virtual source stopped; restarting");
+                tracing::warn!(%reason, "VoiceBuddy Microphone virtual source stopped; restarting");
                 set_driver_action_state(DriverActionState::Failed(reason));
                 thread::sleep(RETRY);
             }
-            None => tracing::info!("Hex Microphone virtual source stopped"),
+            None => tracing::info!("VoiceBuddy Microphone virtual source stopped"),
         }
     }
 }

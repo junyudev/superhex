@@ -898,7 +898,7 @@ pub(super) fn command_row(
         .key("commands")
         .gap(2.0)
         .children(commands.iter().enumerate().map(|(index, command)| {
-            text(*command)
+            text(crate::brand::label(command))
                 .key(format!("command{index}"))
                 .font(p.k.ty.mono)
                 .color(p.muted())

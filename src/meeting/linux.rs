@@ -46,8 +46,8 @@ const ROUTE_CHECK: Duration = Duration::from_secs(2);
 /// the system track keeps its place on the meeting's timeline.
 const SILENT_PACKET: usize = SAMPLE_RATE as usize / 10;
 /// The PipeWire node every system audio monitor presents.
-const NODE_NAME: &str = "hex-meeting-system-audio";
-const NODE_DESCRIPTION: &str = "Hex meeting system audio";
+const NODE_NAME: &str = "voicebuddy-meeting-system-audio";
+const NODE_DESCRIPTION: &str = "VoiceBuddy meeting system audio";
 
 /// Fails until `pw-record`, which hears the other participants, is installed.
 pub(super) fn ensure_system_audio() -> Result<()> {
@@ -950,16 +950,16 @@ mod tests {
         // it to the default output.
         assert_eq!(
             properties(None, 0),
-            "{ stream.capture.sink = true node.name = hex-meeting-system-audio \
-             node.description = \"Hex meeting system audio\" }"
+            "{ stream.capture.sink = true node.name = voicebuddy-meeting-system-audio \
+             node.description = \"VoiceBuddy meeting system audio\" }"
         );
         // A targeted capture names its own node, never falls back to the
         // default output, and folds those flags into the property string.
         let sink = Target::Sink("bluez_output.AA_BB_CC_DD_EE_FF.1".into());
         assert_eq!(
             properties(Some(&sink), 2),
-            "{ stream.capture.sink = true node.name = hex-meeting-system-audio-2 \
-             node.description = \"Hex meeting system audio\" \
+            "{ stream.capture.sink = true node.name = voicebuddy-meeting-system-audio-2 \
+             node.description = \"VoiceBuddy meeting system audio\" \
              node.dont-fallback = true node.dont-reconnect = true \
              target.object = \"bluez_output.AA_BB_CC_DD_EE_FF.1\" }"
         );
@@ -968,8 +968,8 @@ mod tests {
         let node = Target::Node("118".into());
         assert_eq!(
             properties(Some(&node), 3),
-            "{ node.name = hex-meeting-system-audio-3 \
-             node.description = \"Hex meeting system audio\" \
+            "{ node.name = voicebuddy-meeting-system-audio-3 \
+             node.description = \"VoiceBuddy meeting system audio\" \
              node.dont-fallback = true node.dont-reconnect = true \
              target.object = \"118\" }"
         );

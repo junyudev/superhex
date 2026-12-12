@@ -28,7 +28,7 @@ macro_rules! icon {
                 $size,
                 "x",
                 $size,
-                "/apps/anomaly.hex.png"
+                "/apps/app.jyu.voicebuddy.png"
             ))
             .as_slice(),
         )
@@ -69,9 +69,9 @@ pub(crate) fn install() -> Result<()> {
 const MANAGED_MARK: &[u8] = b"X-Hex-Managed=true";
 
 /// The tray's symbolic icon in the user's hicolor theme.
-pub(crate) const TRAY_ICON: &str = "anomaly.hex-symbolic";
+pub(crate) const TRAY_ICON: &str = "app.jyu.voicebuddy-symbolic";
 /// The symbolic mark, its default color in the `<style>` block.
-const TRAY_SVG: &str = include_str!("../../resources/linux/tray-symbolic.svg");
+const TRAY_SVG: &str = include_str!("../../resources/linux/app.jyu.voicebuddy-symbolic.svg");
 /// The mark's color on a light panel, and its default for the dark one.
 const LIGHT_MARK: &str = "#232629";
 const DARK_MARK: &str = "#ffffff";
@@ -254,14 +254,14 @@ mod tests {
             .unwrap()
             .as_nanos();
         let data = std::env::temp_dir().join(format!("hex-icons-own-{unique}"));
-        let own = data.join("icons/hicolor/48x48/apps/anomaly.hex.png");
-        let linked = data.join("icons/hicolor/64x64/apps/anomaly.hex.png");
+        let own = data.join("icons/hicolor/48x48/apps/app.jyu.voicebuddy.png");
+        let linked = data.join("icons/hicolor/64x64/apps/app.jyu.voicebuddy.png");
         std::fs::create_dir_all(own.parent().unwrap()).unwrap();
         std::fs::create_dir_all(linked.parent().unwrap()).unwrap();
         std::fs::write(&own, b"mine").unwrap();
         std::os::unix::fs::symlink(&own, &linked).unwrap();
         // An older icon Hex wrote is replaced.
-        let older = data.join("icons/hicolor/32x32/apps/anomaly.hex.png");
+        let older = data.join("icons/hicolor/32x32/apps/app.jyu.voicebuddy.png");
         std::fs::create_dir_all(older.parent().unwrap()).unwrap();
         std::fs::write(&older, b"old X-Hex-Managed=true").unwrap();
         install_in(&data).unwrap();
@@ -279,7 +279,8 @@ mod tests {
             .as_nanos();
         let data = std::env::temp_dir().join(format!("hex-icons-{unique}"));
         install_in(&data).unwrap();
-        let written = std::fs::read(data.join("icons/hicolor/48x48/apps/anomaly.hex.png")).unwrap();
+        let written =
+            std::fs::read(data.join("icons/hicolor/48x48/apps/app.jyu.voicebuddy.png")).unwrap();
         assert_eq!(written, ICONS[3].1);
         std::fs::remove_dir_all(data).unwrap();
     }
@@ -314,7 +315,7 @@ mod tests {
         let installed = install_tray_in(&data, false).unwrap();
         assert!(installed.present);
         assert!(installed.wrote);
-        let path = data.join("icons/hicolor/scalable/apps/anomaly.hex-symbolic.svg");
+        let path = data.join("icons/hicolor/scalable/apps/app.jyu.voicebuddy-symbolic.svg");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), tray_svg(false));
         std::fs::remove_dir_all(data).unwrap();
     }
@@ -326,7 +327,7 @@ mod tests {
         let installed = install_tray_in(&data, true).unwrap();
         assert!(installed.present);
         assert!(installed.wrote);
-        let path = data.join("icons/hicolor/scalable/apps/anomaly.hex-symbolic.svg");
+        let path = data.join("icons/hicolor/scalable/apps/app.jyu.voicebuddy-symbolic.svg");
         let written = std::fs::read_to_string(&path).unwrap();
         assert_eq!(written, tray_svg(true));
         assert!(written.contains("color:#232629;"));
@@ -336,7 +337,7 @@ mod tests {
     #[test]
     fn a_tray_icon_hex_did_not_write_stays() {
         let data = temporary("icons-tray-own");
-        let path = data.join("icons/hicolor/scalable/apps/anomaly.hex-symbolic.svg");
+        let path = data.join("icons/hicolor/scalable/apps/app.jyu.voicebuddy-symbolic.svg");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, b"mine").unwrap();
         let installed = install_tray_in(&data, true).unwrap();
@@ -349,7 +350,7 @@ mod tests {
     #[test]
     fn a_dangling_tray_icon_link_is_not_in_place() {
         let data = temporary("icons-tray-dangling");
-        let path = data.join("icons/hicolor/scalable/apps/anomaly.hex-symbolic.svg");
+        let path = data.join("icons/hicolor/scalable/apps/app.jyu.voicebuddy-symbolic.svg");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(data.join("gone.svg"), &path).unwrap();
         let installed = install_tray_in(&data, false).unwrap();

@@ -1,15 +1,15 @@
 [Desktop Entry]
 Type=Application
-Name=Hex
+Name=VoiceBuddy
 Comment=Local voice dictation
 Exec=@HEX_BIN@
-Icon=anomaly.hex
+Icon=app.jyu.voicebuddy
 Terminal=false
 Categories=Utility;Accessibility;
 StartupNotify=true
-StartupWMClass=anomaly.hex
+StartupWMClass=app.jyu.voicebuddy
 Actions=quit;
 
 [Desktop Action quit]
-Name=Quit Hex
+Name=Quit VoiceBuddy
 Exec=@HEX_BIN@ quit

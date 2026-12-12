@@ -37,7 +37,7 @@ const DEFAULT_LANGUAGE: &str = "en";
 
 #[derive(Parser)]
 #[command(
-    name = "hex",
+    name = "voicebuddy", bin_name = "voicebuddy",
     version = crate::VERSION,
     long_version = option_env!("HEX_LOCAL_LONG_VERSION"),
     about = "Local Hex dictation for Windows",
@@ -153,10 +153,13 @@ pub(crate) fn restrict_dll_search() -> std::io::Result<()> {
 pub fn run(shutdown: &'static AtomicBool) -> Result<()> {
     color_eyre::install()?;
     // Parse first so `--version` and `--help` exit without creating app data.
-    let command = Cli::parse().command.unwrap_or(Command::App {
-        hidden: false,
-        rune_args: Vec::new(),
-    });
+    let command = Cli::try_parse()
+        .unwrap_or_else(crate::brand::clap_exit)
+        .command
+        .unwrap_or(Command::App {
+            hidden: false,
+            rune_args: Vec::new(),
+        });
     // Control and read commands talk to the running Hex or read files: no
     // log, lock, or Hex of their own.
     if let Command::Control(command) = command {
@@ -172,11 +175,6 @@ pub fn run(shutdown: &'static AtomicBool) -> Result<()> {
         return Ok(());
     }
     let log_dir = crate::app_paths::init_process_logging(shutdown)?;
-    // 2.3.1's updater installed this build into its own folder.
-    if matches!(command, Command::App { .. }) && crate::updater::legacy::take_over() {
-        return Ok(());
-    }
-
     let event_path = log_dir.join("live.ndjson");
     match command {
         Command::App { hidden, .. } => {
@@ -596,7 +594,7 @@ mod tests {
 
         for shell in [Shell::Bash, Shell::Zsh, Shell::Fish] {
             let mut script = Vec::new();
-            clap_complete::generate(shell, &mut Cli::command(), "hex", &mut script);
+            clap_complete::generate(shell, &mut Cli::command(), "voicebuddy", &mut script);
             let script = String::from_utf8(script).expect("a completion script is UTF-8");
             assert!(
                 script.contains("dictation"),
