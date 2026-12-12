@@ -443,7 +443,7 @@ fn choose_export(ui: &mut Ui) {
                     label: tr("CSV files").into(),
                     extensions: &["csv"],
                 }],
-                file_name: "hex-vocabulary.csv".into(),
+                file_name: "voicebuddy-vocabulary.csv".into(),
             },
             directory: crate::app_paths::downloads_dir(),
         },
@@ -1242,13 +1242,13 @@ mod tests {
             },
         ]);
         let scratch = Scratch::new("export");
-        let path = scratch.path("hex-vocabulary");
+        let path = scratch.path("voicebuddy-vocabulary");
         export_chosen(&mut ui, Ok(Some(path.clone())));
         assert_eq!(
             ui.vocabulary.status.as_ref().unwrap().message,
             "Exported 2 terms"
         );
-        let written = scratch.path("hex-vocabulary.csv");
+        let written = scratch.path("voicebuddy-vocabulary.csv");
         assert_eq!(
             std::fs::read_to_string(&written).unwrap(),
             format!("{}\nRune,\"roon, ruin\",,\n\"Dax, Inc.\",,,\n", csv::HEADER)

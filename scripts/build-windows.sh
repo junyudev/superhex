@@ -10,6 +10,9 @@ set -eu
 
 script_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 root=${HEX_RELEASE_SOURCE:-$script_root}
+export HEX_LOCAL_BUILD=1
+HEX_COMMIT=$(git -C "$root" rev-parse HEAD)
+export HEX_COMMIT
 version=${HEX_VERSION:-$(cargo metadata --no-deps --format-version 1 --manifest-path "$root/Cargo.toml" | jq -r '.packages[] | select(.name == "hex") | .version')}
 dist=${HEX_RELEASE_DIST:-"$root/dist"}
 target_dir=${CARGO_TARGET_DIR:-"$root/target"}
@@ -65,8 +68,8 @@ fi
 # working directory, not from --manifest-path.
 (cd "$root" && TRANSCRIBE_CMAKE_ARGS="$cmake_args" cargo build --locked --release --target "$triple")
 (cd "$root" && cargo build --locked --release --target "$triple" -p hex-console)
-executable="$dist/hex-$version-windows-$label.exe"
-console="$dist/hex-$version-windows-$label.com"
+executable="$dist/voicebuddy-$version-windows-$label.exe"
+console="$dist/voicebuddy-$version-windows-$label.com"
 cp "$target_dir/$triple/release/hex.exe" "$executable"
 cp "$target_dir/$triple/release/hex-console.exe" "$console"
 test "$(head -c 2 "$executable")" = MZ
@@ -76,9 +79,9 @@ test "$(head -c 2 "$console")" = MZ
 # installed.
 if [ "$(uname -m)" = "$arch" ]; then
   pair=$(mktemp -d)
-  cp "$executable" "$pair/hex.exe"
-  cp "$console" "$pair/hex.com"
-  test "$("$pair/hex.com" --version | awk 'NF { value=$NF } END { print value }')" = "$version"
+  cp "$executable" "$pair/voicebuddy.exe"
+  cp "$console" "$pair/voicebuddy.com"
+  test "$("$pair/voicebuddy.com" --version | awk 'NR == 1 {print $2}')" = "$version"
   rm -rf "$pair"
 fi
 echo "$executable"

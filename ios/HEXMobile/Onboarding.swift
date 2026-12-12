@@ -529,7 +529,7 @@ private struct OnboardingPermissionsPage: View {
                 Rectangle().fill(HexTheme.borderWeak).frame(height: 0.5)
                 OnboardingPermissionRow(
                     icon: "keyboard",
-                    title: "Hex Keyboard",
+                    title: "Keyboard",
                     detail: "With Full Access",
                     done: keyboardDone,
                     actionTitle: "Open Settings"

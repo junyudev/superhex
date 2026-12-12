@@ -91,7 +91,7 @@ pub(super) fn frames(args: Frames) -> u8 {
 
 /// `hex annotate skill`: the guide this Hex ships (`skills/hex-annotate`).
 pub(super) fn skill() -> u8 {
-    print_text(require_lab().map(|()| SKILL.to_owned()))
+    print_text(require_lab().map(|()| crate::brand::label(SKILL).to_owned()))
 }
 
 /// [`LAB_OFF`] unless this build and the saved `settings.json` turn the Labs

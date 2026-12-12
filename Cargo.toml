@@ -44,6 +44,16 @@ debug = false
 [profile.release]
 strip = true
 
+# scripts/dev.sh: release-grade dependencies, built once, and this crate
+# rebuilt incrementally at a light optimization in a minute or two.
+[profile.fast]
+inherits = "release"
+incremental = true
+
+[profile.fast.package.hex]
+opt-level = 1
+codegen-units = 256
+
 # transcribe.cpp 0.6.0 (branch hex/0.6.0-allowed-languages) plus five Hex patches:
 # - ggml-vulkan optional shader subset (GGML_VULKAN_SHADER_TYPES,
 #   GGML_VULKAN_MUL_MAT_ID; see `CMAKE_ARGS` in .cargo/config.toml)

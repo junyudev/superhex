@@ -161,7 +161,7 @@ if ($engineSigning) {
 }
 
 if ($ExtractSignedEngine) {
-    $temp = Join-Path ([IO.Path]::GetTempPath()) "hex-setup-engine-$Arch"
+    $temp = Join-Path ([IO.Path]::GetTempPath()) "voicebuddy-engine-$Arch"
     $compileOut = Join-Path $temp 'out'
     $engineDir = Join-Path $temp 'engine'
     foreach ($dir in $compileOut, $engineDir) {
@@ -209,7 +209,7 @@ if ($result.ExitCode -ne 0) {
     }
     throw "ISCC failed with exit code $($result.ExitCode).`n$($result.Text)"
 }
-$installer = Join-Path $OutDir "hex-setup-$Version-windows-$label.exe"
+$installer = Join-Path $OutDir "voicebuddy-$Version-windows-$label.exe"
 if (-not (Test-Path $installer)) { throw "ISCC did not produce $installer." }
 # Leave the caller a successful native exit code, as scripts/test-windows-installer.ps1 does.
 $global:LASTEXITCODE = 0

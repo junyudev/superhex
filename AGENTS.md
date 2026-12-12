@@ -1,3 +1,38 @@
+# VoiceBuddy fork
+
+This is `junyudev/superhex`. Read [the identity contract](docs/features/branding.md)
+before changing names, paths or installation. Keep upstream translation keys
+and tables intact. Install with `scripts/install-app.sh` or
+`scripts/install-linux.sh` (`--local` for this checkout).
+
+The guide below describes upstream Hex. Its rule requiring pull requests
+for `dev` and `production` does not apply to this fork.
+
+The fork is `upstream/dev` plus three commits: the feature work, the brand
+layer, and GPT dictation. Keep fixes in the commit they belong to.
+
+**Two lanes.** VoiceBuddy ships on macOS, Linux and Windows, but day-to-day
+iteration is macOS only:
+
+- *Iterate:* `scripts/dev.sh` rebuilds this checkout (`fast` profile) into
+  `/Applications/VoiceBuddy.app` with its permissions and data. Check with
+  clippy, `scripts/check <filter>` (or nextest when upstream's code-shape gate
+  is red), `--snap` scenes, and real dictations: `HEX_AUDIO_FIXTURE=<wav>`
+  with `voicebuddy dictation start` / `stop --print` against an isolated
+  `HEX_APPLICATION_SUPPORT_DIR`. No goldens, no Linux or Windows runs. New
+  interface strings may stay English until release: keep them in source files
+  not yet listed in `desktop::i18n`'s `SOURCES`.
+- *Release:* translate and list those strings, raise `app/version.txt`, and
+  publish the Mac download with `scripts/publish-release.sh`; `web/` is
+  `voicebuddy.jyu.app` ([releasing](docs/features/release.md)).
+- *Upstream syncs:* also run `check-linux.yml` and `check-windows.yml` on a
+  pushed branch, refresh the goldens from its `golden-actual` artifact (look
+  at each image), and smoke-test Linux and Windows.
+
+**Assistant direction.** VoiceBuddy is the voice front end (shortcuts,
+capture, HUD, paste, local API). Assistant behavior lives in Nodex: VoiceBuddy
+hands it the person's intent, as text or as the audio itself, and Nodex acts.
+
 <!-- tallow -->
 # Hex Agent Guide
 

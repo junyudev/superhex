@@ -140,7 +140,7 @@ pub(super) fn resolve_input(
     if let Some(name) = device_override {
         if is_hex(name) {
             return Err(format!(
-                "Hex cannot capture from its own virtual microphone: {name}"
+                "VoiceBuddy cannot capture from its own virtual microphone: {name}"
             ));
         }
         return position(name)
@@ -342,7 +342,7 @@ pub(super) fn open_configured_input(request: &OpenRequest) -> Result<Opened> {
                 using = %name,
                 lid_closed = route.lid_closed,
                 avoid_bluetooth = route.avoid_bluetooth,
-                "the system default input is Hex Microphone, off with the lid closed, Bluetooth, or missing; using another microphone"
+                "the system default input is VoiceBuddy Microphone, off with the lid closed, Bluetooth, or missing; using another microphone"
             );
         }
         match plan.selection {

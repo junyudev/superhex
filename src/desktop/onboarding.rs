@@ -653,13 +653,9 @@ fn grantable(state: PermissionState) -> bool {
     )
 }
 
-/// Bundle identifiers of older macOS Hex releases (2.3.1 and the Swift app)
-/// whose stale TCC rows can shadow or confuse grants for `anomaly.hex`.
-pub const LEGACY_MAC_BUNDLE_IDS: [&str; 3] = [
-    "com.kitlangton.hex2",
-    "com.kitlangton.Hex",
-    "com.kitlangton.Hex.debug",
-];
+// VoiceBuddy's identity before voicebuddy.jyu.app. No upstream installation
+// shares our permission scope.
+pub const LEGACY_MAC_BUNDLE_IDS: [&str; 1] = ["io.github.junyudev.voicebuddy"];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TccResetOutcome {
@@ -713,9 +709,9 @@ pub fn classify_tccutil_reset(code: Option<i32>, stderr: &str) -> TccResetOutcom
 /// unavailable (such as a loose binary).
 pub fn default_mac_bundle_id(test_build: Option<&str>) -> &'static str {
     if test_build == Some("1") {
-        "anomaly.hex.test"
+        "app.jyu.voicebuddy.test"
     } else {
-        "anomaly.hex"
+        "app.jyu.voicebuddy"
     }
 }
 
@@ -1527,7 +1523,7 @@ mod tests {
             ("HEXAGON", "no"),
         ]
         .map(|(key, value)| (key.into(), value.into()));
-        let arguments = relaunch_arguments(42, Path::new("/Applications/Hex.app"), vars);
+        let arguments = relaunch_arguments(42, Path::new("/Applications/VoiceBuddy.app"), vars);
         let arguments = arguments
             .iter()
             .map(|argument| argument.to_str().unwrap())
@@ -1545,7 +1541,7 @@ mod tests {
                 "HEX_EXPERIMENTAL_MIC=a=b,c",
                 "--env",
                 "HEX_RETAIN_DICTATION_AUDIO=1",
-                "/Applications/Hex.app",
+                "/Applications/VoiceBuddy.app",
             ]
         );
     }
@@ -1780,7 +1776,7 @@ mod tests {
         assert_eq!(saved["sound_effects"], false);
         let migrations = saved["migrations"].as_array().unwrap();
         assert_eq!(migrations[0], "streaming-english-model");
-        assert_eq!(migrations.last().unwrap(), "anomaly-hex-identity");
+        assert_eq!(migrations.last().unwrap(), "voicebuddy-identity");
 
         // Finishing the tour sticks: the check does not run again.
         record_completion_at(&directory).unwrap();
@@ -2537,17 +2533,10 @@ mod tests {
 
     #[test]
     fn tcc_services_scope_own_resets_narrowly_and_legacy_cleanup_across_shared_pane() {
-        assert_eq!(
-            LEGACY_MAC_BUNDLE_IDS,
-            [
-                "com.kitlangton.hex2",
-                "com.kitlangton.Hex",
-                "com.kitlangton.Hex.debug"
-            ]
-        );
-        assert_eq!(default_mac_bundle_id(None), "anomaly.hex");
-        assert_eq!(default_mac_bundle_id(Some("0")), "anomaly.hex");
-        assert_eq!(default_mac_bundle_id(Some("1")), "anomaly.hex.test");
+        assert_eq!(LEGACY_MAC_BUNDLE_IDS, ["io.github.junyudev.voicebuddy"]);
+        assert_eq!(default_mac_bundle_id(None), "app.jyu.voicebuddy");
+        assert_eq!(default_mac_bundle_id(Some("0")), "app.jyu.voicebuddy");
+        assert_eq!(default_mac_bundle_id(Some("1")), "app.jyu.voicebuddy.test");
 
         assert_eq!(
             own_tcc_services(PermissionKind::Accessibility),

@@ -178,8 +178,10 @@ fn the_local_build_footer_keeps_its_commit_in_the_description() {
         let [x, y, w, _] = rt.presented("version").unwrap().0;
         let [qx, qy, qw, _] = rt.presented("quit").unwrap().0;
         let [sx, _, sw, _] = rt.presented("sidebar").unwrap().0;
-        assert_eq!(y, qy, "the English version and Quit fit on one line");
-        assert!(sx <= x && x + w <= qx && qx + qw <= sx + sw);
+        // "Quit VoiceBuddy" is longer than upstream's "Quit Hex", so the
+        // footer may wrap it below the version, as it does for translations.
+        assert!(sx <= x && x + w <= sx + sw && sx <= qx && qx + qw <= sx + sw);
+        assert!(qy > y || x + w <= qx, "the version and Quit never overlap");
     }
 }
 

@@ -5,7 +5,7 @@ set -eu
 # seconds and fails if it exits early.
 # Permission prompts and onboarding may appear; nothing is granted or kept.
 if [ "$#" -ne 1 ]; then
-  echo "Usage: $0 <Hex.app path>" >&2
+  echo "Usage: $0 <VoiceBuddy.app path>" >&2
   exit 1
 fi
 
@@ -16,12 +16,12 @@ pid=
 trap '[ -z "$pid" ] || kill -KILL "$pid" 2>/dev/null || true; rm -rf "$support"' EXIT HUP INT TERM
 
 fail() {
-  echo "Hex smoke test failed: $*" >&2
+  echo "VoiceBuddy smoke test failed: $*" >&2
   cat "$support/logs/process.log" >&2 2>/dev/null || cat "$support/output.log" >&2 || true
   exit 1
 }
 
-HEX_APPLICATION_SUPPORT_DIR="$support" "$bundle/Contents/MacOS/hex" > "$support/output.log" 2>&1 &
+HEX_APPLICATION_SUPPORT_DIR="$support" "$bundle/Contents/MacOS/voicebuddy" > "$support/output.log" 2>&1 &
 pid=$!
 sleep "$seconds"
 if ! kill -0 "$pid" 2>/dev/null; then
@@ -39,6 +39,6 @@ while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 10 ]; do
   waited=$((waited + 1))
 done
 if kill -0 "$pid" 2>/dev/null; then
-  echo "Hex was still running 10 seconds after SIGINT; killed it." >&2
+  echo "VoiceBuddy was still running 10 seconds after SIGINT; killed it." >&2
 fi
-echo "Hex ran for $seconds seconds from $bundle."
+echo "VoiceBuddy ran for $seconds seconds from $bundle."

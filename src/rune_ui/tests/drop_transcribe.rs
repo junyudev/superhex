@@ -366,7 +366,7 @@ fn a_file_hex_cannot_read_is_refused() {
     settle(&mut rt);
     assert!(
         texts(&rt).iter().any(|text| {
-            text == "Hex can transcribe WAV, MP3, AAC, M4A, MP4, MOV, AIFF, CAF, FLAC, OGG, Opus, WebM, or MKV files"
+            text == "VoiceBuddy can transcribe WAV, MP3, AAC, M4A, MP4, MOV, AIFF, CAF, FLAC, OGG, Opus, WebM, or MKV files"
         }),
         "{:?}",
         texts(&rt)

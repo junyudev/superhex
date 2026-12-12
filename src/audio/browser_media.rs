@@ -291,7 +291,7 @@ impl BrowserTap {
         let description = unsafe {
             let description =
                 CATapDescription::initMonoMixdownOfProcesses(CATapDescription::alloc(), &processes);
-            description.setName(&NSString::from_str("Hex browser level"));
+            description.setName(&NSString::from_str("VoiceBuddy browser level"));
             description.setPrivate(true);
             description.setMuteBehavior(CATapMuteBehavior::Unmuted);
             description
@@ -314,7 +314,7 @@ impl BrowserTap {
         source.aggregate = crate::meeting::create_tap_aggregate(
             &tap_uid,
             "Hex Browser Level",
-            &format!("anomaly.hex.browser-tap.{}", std::process::id()),
+            &format!("app.jyu.voicebuddy.browser-tap.{}", std::process::id()),
         )?;
         let peak = source.peak.clone();
         let callbacks = source.callbacks.clone();
