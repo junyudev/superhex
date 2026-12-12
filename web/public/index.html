@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceBuddy</title>
+<meta name="description" content="Hold a shortcut, speak, and let go. Polished text lands at your cursor, in any app.">
+<meta property="og:title" content="VoiceBuddy">
+<meta property="og:description" content="Hold a shortcut, speak, and let go. Polished text lands at your cursor, in any app.">
+<meta property="og:image" content="https://voicebuddy.jyu.app/apple-touch-icon.png">
+<meta name="theme-color" content="#5a41f0">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/site.css">
+<script src="/lang.js"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28">VoiceBuddy</a>
+  <nav>
+    <button class="lang" type="button" data-switch-lang><span class="en">中文</span><span class="zh">English</span></button>
+    <a href="https://github.com/junyudev/superhex">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <img class="mark" src="/icon.svg" alt="" width="112" height="112">
+    <h1><span class="en">Hold. Speak. Let go.</span><span class="zh">按住，<wbr>说话，<wbr>松开。</span></h1>
+    <p class="lead">
+      <span class="en">Polished text lands at your cursor, in any app.</span>
+      <span class="zh">润色好的文字直接出现在光标处，任何应用都能用。</span>
+    </p>
+
+    <div class="hud" aria-hidden="true">
+      <span class="wave"><i></i><i></i><i></i><i></i><i></i></span>
+      <span class="words"><span class="en">Buddy, make that polite</span><span class="zh">Buddy，帮我说得礼貌一点</span></span>
+    </div>
+
+    <div class="actions">
+      <a class="button primary" href="/download/mac">
+        <svg viewBox="0 0 17 20" width="15" height="18" aria-hidden="true"><path fill="currentColor" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1.1 7.4c-1.8 3.2-.5 7.9 1.3 10.5.9 1.3 1.9 2.7 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.7-1-2.7-4.3zM11.6 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>
+        <span class="en">Download for Mac</span><span class="zh">下载 Mac 版</span>
+      </a>
+      <a class="button secondary" href="/download/windows">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M0 2.3 6.5 1.4v6.2H0zm7.3-1L16 0v7.6H7.3zM0 8.4h6.5v6.2L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>
+        <span class="en">Download for Windows</span><span class="zh">下载 Windows 版</span>
+        <span class="tag"><span class="en">Beta</span><span class="zh">测试版</span></span>
+      </a>
+      <a class="button quiet" href="#iphone" aria-disabled="true" data-testflight>
+        <span class="en">iPhone · Coming soon</span><span class="zh">iPhone 版 · 即将推出</span>
+      </a>
+    </div>
+    <p class="fine"><span class="en">Apple silicon · macOS 15 or later</span><span class="zh">Apple 芯片 · macOS 15 或更高版本</span></p>
+    <p class="fine"><span class="en">Windows 10 or 11 · Setup shows a security prompt · <a href="/download/windows-arm64">ARM64</a></span><span class="zh">Windows 10 或 11 · 安装时会弹安全提示 · <a href="/download/windows-arm64">ARM64</a></span></p>
+  </section>
+
+  <section class="features">
+    <article>
+      <h2><span class="en">Your choice of ears</span><span class="zh">识别方式由你选</span></h2>
+      <p><span class="en">VoiceBuddy Cloud by default, GPT with your ChatGPT account, or a local model that never leaves your computer.</span><span class="zh">默认使用 VoiceBuddy Cloud；也可以用 ChatGPT 账号接入 GPT，或选择完全在本机运行的模型。</span></p>
+    </article>
+    <article>
+      <h2><span class="en">Words as you speak</span><span class="zh">边说边出字</span></h2>
+      <p><span class="en">Live words follow your voice, and the polished text replaces them when you let go.</span><span class="zh">说话时实时显示文字，松开后替换为润色好的结果。</span></p>
+    </article>
+    <article>
+      <h2><span class="en">Ask Buddy</span><span class="zh">交给 Buddy</span></h2>
+      <p><span class="en">Have Buddy rewrite, translate, or remember a rule, right inside your dictation.</span><span class="zh">在听写中直接让 Buddy 改写、翻译，或记住一条规则。</span></p>
+    </article>
+  </section>
+</main>
+
+<footer class="bar">
+  <span><span class="en">Built on <a href="https://github.com/anomalyco/hex">Hex</a> by Anomaly</span><span class="zh">基于 Anomaly 的 <a href="https://github.com/anomalyco/hex">Hex</a></span></span>
+  <nav>
+    <a href="/privacy"><span class="en">Privacy</span><span class="zh">隐私</span></a>
+    <a href="https://github.com/junyudev/superhex/releases"><span class="en">Releases</span><span class="zh">版本</span></a>
+  </nav>
+</footer>
+</body>
+</html>

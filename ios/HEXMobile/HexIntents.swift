@@ -5,9 +5,9 @@ import Foundation
 /// Conforms to `AudioRecordingIntent` + `LiveActivityIntent` so iOS permits
 /// starting or stopping background microphone dictation with a Live Activity.
 nonisolated struct DictateWithHexIntent: AudioRecordingIntent, LiveActivityIntent {
-    static let title: LocalizedStringResource = "Dictate with Hex"
+    static let title: LocalizedStringResource = "Dictate with VoiceBuddy"
     static let description = IntentDescription(
-        "Press once to record, again to transcribe on device and copy the text."
+        "Press once to record, again to transcribe and copy the text."
     )
 
     init() {}
@@ -19,9 +19,9 @@ nonisolated struct DictateWithHexIntent: AudioRecordingIntent, LiveActivityInten
 }
 
 nonisolated struct WarmHexKeyboardIntent: AppIntent {
-    static let title: LocalizedStringResource = "Warm Hex Keyboard"
+    static let title: LocalizedStringResource = "Warm VoiceBuddy Keyboard"
     static let description = IntentDescription(
-        "Lets the keyboard dictate without opening Hex."
+        "Lets the keyboard dictate without opening VoiceBuddy."
     )
     @available(iOS 26.0, *)
     static let supportedModes: IntentModes = .foreground

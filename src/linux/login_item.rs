@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use color_eyre::eyre::{Result, WrapErr, bail, eyre};
 
-const MANAGED_MARK: &str = "X-Hex-Managed=true";
+const MANAGED_MARK: &str = "X-VoiceBuddy-Managed=true";
 
 fn autostart_dir() -> Result<PathBuf> {
     let config = dirs::config_dir().ok_or_else(|| eyre!("the config directory is unavailable"))?;
@@ -103,9 +103,21 @@ pub(crate) fn program(entry: &str) -> Option<PathBuf> {
     }
 }
 
+/// Managed autostart entries under earlier names: Hex's `hex.desktop` as
+/// branded, and VoiceBuddy's app id before voicebuddy.jyu.app.
+const LEGACY_ENTRIES: [&str; 2] = [
+    "voicebuddy.desktop",
+    "io.github.junyudev.voicebuddy.desktop",
+];
+
 fn move_legacy_entry_in(directory: &Path) -> Result<()> {
-    let legacy = directory.join("hex.desktop");
-    match fs::symlink_metadata(&legacy) {
+    LEGACY_ENTRIES
+        .iter()
+        .try_for_each(|name| move_legacy_entry(directory, &directory.join(name)))
+}
+
+fn move_legacy_entry(directory: &Path, legacy: &Path) -> Result<()> {
+    match fs::symlink_metadata(legacy) {
         Ok(metadata) if metadata.is_file() => {}
         Ok(_) => return Ok(()),
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
@@ -113,16 +125,16 @@ fn move_legacy_entry_in(directory: &Path) -> Result<()> {
             return Err(error).wrap_err_with(|| format!("could not read {}", legacy.display()));
         }
     }
-    let old = fs::read_to_string(&legacy)
+    let old = fs::read_to_string(legacy)
         .wrap_err_with(|| format!("could not read {}", legacy.display()))?;
     if !old.lines().any(|line| line.trim() == MANAGED_MARK) {
         return Ok(());
     }
     let entry = directory.join(format!("{}.desktop", crate::linux::portal::APP_ID));
     if fs::symlink_metadata(&entry).is_ok() {
-        fs::remove_file(&legacy)
+        fs::remove_file(legacy)
     } else {
-        fs::rename(&legacy, &entry)
+        fs::rename(legacy, &entry)
     }
     .wrap_err_with(|| format!("could not move {}", legacy.display()))
 }
@@ -157,9 +169,9 @@ pub fn set_enabled(enabled: bool) -> Result<()> {
             return Ok(());
         }
         bail!(
-            "Hex starts at login through its systemd user service (hex.service); \
+            "VoiceBuddy starts at login through its systemd user service (voicebuddy.service); \
              turn it off where it was enabled, such as programs.hex.autostart in \
-             Home Manager or `systemctl --user disable hex.service`"
+             Home Manager or `systemctl --user disable voicebuddy.service`"
         );
     }
     let path = entry_path()?;
@@ -232,7 +244,7 @@ fn service_enabled_in(units: &Path) -> bool {
             .file_name()
             .to_str()
             .is_some_and(|name| name.ends_with(".wants"))
-            && fs::symlink_metadata(entry.path().join("hex.service")).is_ok()
+            && fs::symlink_metadata(entry.path().join("voicebuddy.service")).is_ok()
     })
 }
 
@@ -278,7 +290,9 @@ pub(crate) fn launcher() -> Result<PathBuf> {
         Some(path) if !executable.is_file() => PathBuf::from(path),
         _ => executable,
     };
-    let current = crate::app_paths::support_dir()?.join("current").join("hex");
+    let current = crate::app_paths::support_dir()?
+        .join("current")
+        .join("voicebuddy");
     let managed = executable
         .parent()
         .and_then(Path::parent)
@@ -404,7 +418,7 @@ fn entry(executable: &Path) -> String {
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
-         Name=Hex\n\
+         Name=VoiceBuddy\n\
          Comment=Local voice dictation\n\
          Exec={} start\n\
          Icon={}\n\
@@ -439,7 +453,7 @@ mod tests {
     fn the_entry_starts_hex_with_a_quoted_path() {
         let entry = entry(Path::new("/home/a b/100%/hex$"));
         assert!(entry.contains("Exec=\"/home/a b/100%%/hex\\\\$\" start\n"));
-        assert!(entry.contains("X-Hex-Managed=true\n"));
+        assert!(entry.contains("X-VoiceBuddy-Managed=true\n"));
         assert!(starts(&entry));
     }
 
@@ -470,9 +484,13 @@ mod tests {
         let root = std::env::temp_dir().join(format!("hex-login-link-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let target = root.join("target.desktop");
-        fs::write(&target, "[Desktop Entry]\nX-XDP-Autostart=anomaly.hex\n").unwrap();
+        fs::write(
+            &target,
+            "[Desktop Entry]\nX-XDP-Autostart=app.jyu.voicebuddy\n",
+        )
+        .unwrap();
         assert!(ours(&read(&target).unwrap().unwrap()));
-        let link = root.join("anomaly.hex.desktop");
+        let link = root.join("app.jyu.voicebuddy.desktop");
         std::os::unix::fs::symlink(&target, &link).unwrap();
         assert!(!ours(&read(&link).unwrap().unwrap()));
         assert_eq!(read(&root.join("missing.desktop")).unwrap(), None);
@@ -487,11 +505,11 @@ mod tests {
             .as_nanos();
         let directory = std::env::temp_dir().join(format!("hex-autostart-{unique}"));
         fs::create_dir_all(&directory).unwrap();
-        let legacy = directory.join("hex.desktop");
-        let entry = directory.join("anomaly.hex.desktop");
+        let legacy = directory.join("voicebuddy.desktop");
+        let entry = directory.join("app.jyu.voicebuddy.desktop");
         fs::write(
             &legacy,
-            "[Desktop Entry]\nExec=hex start\nX-Hex-Managed=true\n",
+            "[Desktop Entry]\nExec=voicebuddy start\nX-VoiceBuddy-Managed=true\n",
         )
         .unwrap();
         move_legacy_entry_in(&directory).unwrap();
@@ -507,14 +525,14 @@ mod tests {
         fs::remove_file(&legacy).unwrap();
         fs::write(
             &entry,
-            "[Desktop Entry]\nIcon=audio-input-microphone\nX-Hex-Managed=true\n",
+            "[Desktop Entry]\nIcon=audio-input-microphone\nX-VoiceBuddy-Managed=true\n",
         )
         .unwrap();
         refresh_in(&directory, Path::new("/bin/sh")).unwrap();
         assert!(
             fs::read_to_string(&entry)
                 .unwrap()
-                .contains("\nIcon=anomaly.hex\n")
+                .contains("\nIcon=app.jyu.voicebuddy\n")
         );
         fs::remove_dir_all(directory).unwrap();
     }
@@ -531,9 +549,9 @@ mod tests {
             .as_nanos();
         let directory = std::env::temp_dir().join(format!("hex-autostart-refresh-{unique}"));
         fs::create_dir_all(&directory).unwrap();
-        let launcher = directory.join("hex");
+        let launcher = directory.join("voicebuddy");
         fs::write(&launcher, "").unwrap();
-        let path = directory.join("anomaly.hex.desktop");
+        let path = directory.join("app.jyu.voicebuddy.desktop");
         // A downloaded binary that has since moved.
         fs::write(&path, entry(&directory.join("Downloads/hex"))).unwrap();
         refresh_in(&directory, &launcher).unwrap();
@@ -555,12 +573,16 @@ mod tests {
         let units = std::env::temp_dir().join(format!("hex-login-units-{unique}"));
         assert!(!service_enabled_in(&units));
         fs::create_dir_all(&units).unwrap();
-        fs::write(units.join("hex.service"), "[Unit]\n").unwrap();
+        fs::write(units.join("voicebuddy.service"), "[Unit]\n").unwrap();
         assert!(!service_enabled_in(&units));
         let wants = units.join("graphical-session.target.wants");
         fs::create_dir_all(&wants).unwrap();
         assert!(!service_enabled_in(&units));
-        std::os::unix::fs::symlink(units.join("hex.service"), wants.join("hex.service")).unwrap();
+        std::os::unix::fs::symlink(
+            units.join("voicebuddy.service"),
+            wants.join("voicebuddy.service"),
+        )
+        .unwrap();
         assert!(service_enabled_in(&units));
         fs::remove_dir_all(units).unwrap();
     }

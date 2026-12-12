@@ -1271,7 +1271,7 @@ fn the_practice_game_follows_hex_s_own_dictation_on_every_os() {
 /// is getting ready instead of inviting a hold that does nothing.
 #[test]
 fn the_practice_page_waits_for_the_listener() {
-    let warming = "Getting Hex ready to listen…";
+    let warming = "Getting VoiceBuddy ready to listen…";
     let warming_state = |rt: &mut Runtime<Ui>, warming: bool| {
         if let Some(view) = &mut rt.state.view {
             view.listener.warming = warming;
@@ -2355,7 +2355,7 @@ fn reveal_markdown_asks_for_the_exported_file_and_reveal_files_for_the_recording
         asked(&rt),
         [PlatformRequest::Meeting(MeetingRequest::Reveal(
             crate::meeting::RevealTarget::Markdown(
-                "~/Documents/Hex Meetings/Arcade launch plan.md".into()
+                "~/Documents/VoiceBuddy Meetings/Arcade launch plan.md".into()
             )
         ))]
     );
@@ -2368,7 +2368,7 @@ fn reveal_markdown_asks_for_the_exported_file_and_reveal_files_for_the_recording
         asked(&rt),
         [PlatformRequest::Meeting(MeetingRequest::Reveal(
             crate::meeting::RevealTarget::Folder(
-                "~/Library/Application Support/hex/meetings/preview-notes".into()
+                "~/Library/Application Support/voicebuddy/meetings/preview-notes".into()
             )
         ))]
     );
@@ -2390,7 +2390,7 @@ fn reveal_markdown_asks_for_the_exported_file_and_reveal_files_for_the_recording
         asked(&rt),
         [PlatformRequest::Meeting(MeetingRequest::Reveal(
             crate::meeting::RevealTarget::Folder(
-                "~/Library/Application Support/hex/meetings/preview-design".into()
+                "~/Library/Application Support/voicebuddy/meetings/preview-design".into()
             )
         ))]
     );
@@ -2497,7 +2497,7 @@ fn a_refused_microphone_points_to_system_settings() {
     assert!(
         shown
             .iter()
-            .any(|text| text == "Switch on Hex in System Settings")
+            .any(|text| text == "Switch on VoiceBuddy in System Settings")
     );
     tap(&mut rt, "mic-pill-allow");
     assert_eq!(
@@ -2513,7 +2513,7 @@ fn windows_onboarding_asks_only_for_the_microphone_switch() {
     let mut rt = runtime("windows-onboarding-microphone", true, PANE_SIZE);
     let shown = texts(&rt);
     assert!(
-        shown.iter().any(|text| text == "Let Hex hear you"),
+        shown.iter().any(|text| text == "Let VoiceBuddy hear you"),
         "{shown:?}"
     );
     assert!(rt.find("ax-row").is_none(), "no Accessibility on Windows");
@@ -2542,7 +2542,7 @@ fn stale_permissions_offer_fix_it_and_reset_entries_across_panes() {
     assert!(
         shown
             .iter()
-            .any(|text| text == "An older Hex entry can keep this off")
+            .any(|text| text == "An older VoiceBuddy entry can keep this off")
     );
     tap(&mut rt, "ax-pill-allow");
     assert_eq!(
@@ -2560,7 +2560,7 @@ fn stale_permissions_offer_fix_it_and_reset_entries_across_panes() {
     assert!(
         shown
             .iter()
-            .any(|text| text == "An older Hex entry can keep this off")
+            .any(|text| text == "An older VoiceBuddy entry can keep this off")
     );
     tap(&mut rt, "permission-accessibility-allow");
     assert_eq!(
@@ -2581,7 +2581,7 @@ fn stale_permissions_offer_fix_it_and_reset_entries_across_panes() {
     assert!(
         shown
             .iter()
-            .any(|text| text == "An older Hex entry can keep this off")
+            .any(|text| text == "An older VoiceBuddy entry can keep this off")
     );
     tap(&mut rt, "meeting-system-audio-allow");
     assert_eq!(
@@ -2602,11 +2602,11 @@ fn macos_27_3_stale_accessibility_restarts_once_then_resets() {
     rt.state.platform.accessibility_split = true;
     refresh(&mut rt);
     let shown = texts(&rt);
-    assert!(shown.iter().any(|text| text == "Restart Hex"));
+    assert!(shown.iter().any(|text| text == "Restart VoiceBuddy"));
     assert!(
         shown
             .iter()
-            .any(|text| text == "Turns on when Hex restarts")
+            .any(|text| text == "Turns on when VoiceBuddy restarts")
     );
     assert!(!shown.iter().any(|text| text == "Still grey? Fix it"));
     tap(&mut rt, "permission-accessibility-allow");
@@ -2623,7 +2623,7 @@ fn macos_27_3_stale_accessibility_restarts_once_then_resets() {
     refresh(&mut rt);
     let shown = texts(&rt);
     assert!(shown.iter().any(|text| text == "Still grey? Fix it"));
-    assert!(!shown.iter().any(|text| text == "Restart Hex"));
+    assert!(!shown.iter().any(|text| text == "Restart VoiceBuddy"));
     tap(&mut rt, "permission-accessibility-allow");
     assert_eq!(
         asked(&rt),
@@ -2637,7 +2637,7 @@ fn macos_27_3_stale_accessibility_restarts_once_then_resets() {
     rt.state.platform.accessibility_restart_done = false;
     rt.state.platform.note_stale(PermissionKind::Accessibility);
     refresh(&mut rt);
-    assert!(texts(&rt).iter().any(|text| text == "Restart Hex"));
+    assert!(texts(&rt).iter().any(|text| text == "Restart VoiceBuddy"));
     assert!(!texts(&rt).iter().any(|text| text == "Still grey? Fix it"));
 }
 
@@ -2780,7 +2780,7 @@ fn voice_filter_setup_distinguishes_an_available_input_from_a_call() {
     assert!(
         texts(&rt)
             .iter()
-            .any(|s| s.contains("Select Hex Microphone"))
+            .any(|s| s.contains("Select VoiceBuddy Microphone"))
     );
     assert!(!texts(&rt).iter().any(|s| s.contains("Slack")));
     let linux = runtime("voice-filter-unavailable", true, PANE_SIZE);
@@ -2880,7 +2880,7 @@ fn hud_lab_and_activity_stay_out_of_the_window_sidebar() {
     assert!(rt.find("nav-activity").is_none());
     assert!(
         rt.find("nav-voice-filter").is_some(),
-        "Hex Microphone is on"
+        "VoiceBuddy Microphone is on"
     );
     let rt = runtime("mac-hud-lab", true, PANE_SIZE);
     assert!(rt.find("nav-hud-lab").is_none());
@@ -3816,7 +3816,7 @@ fn a_chosen_screenshots_folder_is_saved_and_says_why_a_chooser_failed() {
         .label
         .unwrap_or_default();
     assert_eq!(
-        shown, "~/Pictures/Hex",
+        shown, "~/Pictures/VoiceBuddy",
         "the default folder is ~/Pictures/Hex, never Desktop"
     );
     let open_node = crate::rune_ui::accessibility_tests::node(&rt, "open-screenshot-folder");
@@ -4404,7 +4404,7 @@ fn an_installed_driver_keeps_the_voice_filter_on() {
     assert!(
         texts(&rt)
             .iter()
-            .any(|t| t.starts_with("On while the Hex Microphone driver is installed")),
+            .any(|t| t.starts_with("On while the VoiceBuddy Microphone driver is installed")),
         "its card says why"
     );
     assert!(rt.find("nav-voice-filter").is_some());

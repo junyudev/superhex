@@ -7,8 +7,8 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 version=$(hex_version "$root")
 arch=$(uname -m)
 dist="$root/dist/service"
-artifact="$dist/HEX-Service-$version-$arch.zip"
-submission="$dist/HEX-Service-$version-$arch.notarization.zip"
+artifact="$dist/VoiceBuddy-Service-$version-$arch.zip"
+submission="$dist/VoiceBuddy-Service-$version-$arch.notarization.zip"
 
 bundle=$("$root/scripts/build-service-app.sh")
 rm -rf "$dist"

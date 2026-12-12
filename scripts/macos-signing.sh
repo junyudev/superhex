@@ -2,6 +2,17 @@
 
 # Sourced by the app and helper packagers. Print only the selected identity so
 # callers can capture it without mixing diagnostics into codesign arguments.
+# Apple's secure timestamp, which only notarization needs. A local build
+# (HEX_LOCAL_BUILD=1) signs without it, so installing never depends on
+# reaching Apple's timestamp server.
+hex_codesign_timestamp() {
+  if [ "${HEX_LOCAL_BUILD:-0}" = 1 ]; then
+    echo --timestamp=none
+  else
+    echo --timestamp
+  fi
+}
+
 hex_codesign_identity() {
   team_id=$1
   identity=${HEX_CODESIGN_IDENTITY:-}
@@ -36,8 +47,10 @@ hex_notarize() {
   fi
 }
 
+# VoiceBuddy's own version (app/version.txt), apart from the Hex release
+# the crate version names.
 hex_version() {
-  printf '%s\n' "${HEX_VERSION:-$(cargo metadata --no-deps --format-version 1 --manifest-path "$1/Cargo.toml" | jq -r '.packages[] | select(.name == "hex") | .version')}"
+  printf '%s\n' "${HEX_VERSION:-$(cat "$1/app/version.txt")}"
 }
 
 # CFBundleVersion: the run number of a dev build (0.0.0-dev-N), else from

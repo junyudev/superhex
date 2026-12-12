@@ -7,7 +7,7 @@
 let
   cfg = config.programs.hex;
   json = pkgs.formats.json { };
-  supportDir = "${config.xdg.dataHome}/hex";
+  supportDir = "${config.xdg.dataHome}/voicebuddy";
   settings =
     lib.filterAttrs (_: value: value != null) {
       dictation_hotkey = cfg.shortcut;
@@ -43,12 +43,12 @@ let
 in
 {
   options.programs.hex = {
-    enable = lib.mkEnableOption "Hex local voice dictation";
+    enable = lib.mkEnableOption "VoiceBuddy local voice dictation";
     package = lib.mkOption {
       type = lib.types.package;
-      description = "Hex package to install.";
+      description = "VoiceBuddy package to install.";
     };
-    autostart = lib.mkEnableOption "Hex startup with the graphical session";
+    autostart = lib.mkEnableOption "VoiceBuddy startup with the graphical session";
     systemdTarget = lib.mkOption {
       type = lib.types.str;
       default = "graphical-session.target";
@@ -70,9 +70,9 @@ in
         }
       '';
       description = ''
-        Settings applied on every activation, keyed as `hex settings list`
-        names them. Declared keys overwrite Hex's values; settings changed in
-        the window that aren't declared here keep their values. A running Hex
+        Settings applied on every activation, keyed as `voicebuddy settings list`
+        names them. Declared keys overwrite VoiceBuddy's values; settings changed in
+        the window that aren't declared here keep their values. A running VoiceBuddy
         adopts them at once; otherwise they are written to settings.json.
       '';
     };
@@ -87,7 +87,7 @@ in
       default = null;
       example = "parakeet_v3";
       description = ''
-        Transcription model id from `hex model list`. Declaring it only
+        Transcription model id from `voicebuddy model list`. Declaring it only
         selects it; set `installModel` to download it.
       '';
     };
@@ -110,7 +110,7 @@ in
           "x86_64-linux"
           "aarch64-linux"
         ];
-        message = "The Hex Nix package supports x86_64-linux and aarch64-linux only.";
+        message = "The VoiceBuddy Nix package supports x86_64-linux and aarch64-linux only.";
       }
     ];
     home.packages = [ cfg.package ];
@@ -119,13 +119,13 @@ in
       lib.hm.dag.entryAfter [ "reloadSystemd" ] ''
         if ! run ${pkgs.coreutils}/bin/env HEX_APPLICATION_SUPPORT_DIR=${lib.escapeShellArg supportDir} \
           ${lib.getExe cfg.package} settings apply ${json.generate "hex-settings.json" settings}; then
-          warnEcho "Hex didn't apply programs.hex.settings; see the message above."
+          warnEcho "VoiceBuddy didn't apply programs.hex.settings; see the message above."
         fi
       ''
     );
-    systemd.user.services.hex = {
+    systemd.user.services.voicebuddy = {
       Unit = {
-        Description = "Hex local voice dictation";
+        Description = "VoiceBuddy local voice dictation";
         After = [ cfg.systemdTarget ];
         PartOf = [ cfg.systemdTarget ];
       };
@@ -145,8 +145,8 @@ in
       Install.WantedBy = lib.optionals cfg.autostart [ cfg.systemdTarget ];
     };
     # Type=exec, so a switch never waits on the download.
-    systemd.user.services.hex-model = lib.mkIf cfg.installModel {
-      Unit.Description = "Download Hex's selected transcription model";
+    systemd.user.services.voicebuddy-model = lib.mkIf cfg.installModel {
+      Unit.Description = "Download VoiceBuddy's selected transcription model";
       Service = {
         Type = "exec";
         ExecStart = lib.getExe installModel;

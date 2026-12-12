@@ -2,10 +2,11 @@
 //! (`%APPDATA%\hex\install.json`) updates itself by staging the
 //! new `hex.exe` and its console entry point `hex.com` (crates/console) into
 //! their own version directory and switching the `current-version` pointer.
-//! `bin\hex.com`, the copy PATH names, follows. Before anything runs, every
-//! download must carry a valid Authenticode signature from Anomaly's
-//! Artifact Signing identity. Administrators turn updates off with the
-//! `DisableUpdates` policy value.
+//! `bin\hex.com`, the copy PATH names, follows. Every download comes over
+//! HTTPS from VoiceBuddy's release origin with the SHA-256 its manifest
+//! names; once builds are signed, it must also carry their Authenticode
+//! signature ([`AUTHENTICODE_SIGNER`]). Administrators turn updates off with
+//! the `DisableUpdates` policy value.
 
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -32,14 +33,14 @@ pub const DOWNLOAD_TARGET: &str = "windows-x64-setup";
 #[cfg(target_arch = "aarch64")]
 pub const DOWNLOAD_TARGET: &str = "windows-arm64-setup";
 
-/// The common name of the certificate Azure Artifact Signing issues to
-/// Anomaly (as on OpenCode's signed Windows builds); updates signed by
-/// anyone else are refused.
-pub const AUTHENTICODE_SIGNER: &str = "Anomaly Innovations, Inc https://anoma.ly/";
+/// The common name of the certificate VoiceBuddy's Windows builds are
+/// signed with; updates signed by anyone else are refused. None while they
+/// ship unsigned (the beta): the manifest's SHA-256 over HTTPS vouches alone.
+pub const AUTHENTICODE_SIGNER: Option<&str> = None;
 /// `HKLM` (or `HKCU`) `\SOFTWARE\Policies\Anomaly\Hex`, value `DisableUpdates`.
-const POLICY_KEY: &str = r"SOFTWARE\Policies\Anomaly\Hex";
+const POLICY_KEY: &str = r"SOFTWARE\Policies\junyudev\VoiceBuddy";
 /// The Apps & Features entry that packaging/windows/hex.iss registers.
-const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6ED48C92-5177-41F4-B8D6-37B7B02CFDF4}_is1";
+const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{3E538B3D-A0E1-4B13-8AC1-D47A7AAE77CC}_is1";
 
 /// The activated `hex.exe`.
 #[derive(Clone, Debug)]
@@ -207,9 +208,9 @@ pub fn updates_disabled_by_policy() -> bool {
 /// Stages `file` (hex.exe) and `console` (hex.com), when the release has
 /// one, as `version`.
 pub fn stage(file: &Path, console: Option<&Path>, version: &str) -> Result<Staged> {
-    verify_authenticode(file, AUTHENTICODE_SIGNER)?;
+    verify_signed(file)?;
     if let Some(console) = console {
-        verify_authenticode(console, AUTHENTICODE_SIGNER)?;
+        verify_signed(console)?;
     }
     let support = crate::app_paths::support_dir()?;
     let lock = OpenOptions::new()
@@ -220,8 +221,8 @@ pub fn stage(file: &Path, console: Option<&Path>, version: &str) -> Result<Stage
         .open(support.join("updates").join("update.lock"))?;
     lock.try_lock_exclusive()
         .wrap_err("another Windows update is already in progress")?;
-    let staging = support.join("updates").join("hex.exe.staging");
-    let console_staging = support.join("updates").join("hex.com.staging");
+    let staging = support.join("updates").join("voicebuddy.exe.staging");
+    let console_staging = support.join("updates").join("voicebuddy.com.staging");
     let _ = fs::remove_file(&staging);
     let _ = fs::remove_file(&console_staging);
     // Both paths live under %APPDATA%\hex\updates on the same NTFS volume:
@@ -250,9 +251,9 @@ pub fn stage(file: &Path, console: Option<&Path>, version: &str) -> Result<Stage
     // A release without hex.com keeps the one in bin, which finds hex.exe
     // through current-version.
     if console.is_some()
-        && let Err(error) = publish_console(&support, &executable.with_file_name("hex.com"))
+        && let Err(error) = publish_console(&support, &executable.with_file_name("voicebuddy.com"))
     {
-        tracing::warn!(%error, "could not put the updated hex.com on PATH");
+        tracing::warn!(%error, "could not put the updated voicebuddy.com on PATH");
     }
     if let Err(error) = crate::windows::login_item::repoint(&executable) {
         tracing::warn!(%error, "could not repoint Launch at login to the updated Hex");
@@ -264,6 +265,11 @@ pub fn stage(file: &Path, console: Option<&Path>, version: &str) -> Result<Stage
         tracing::warn!(%error, "could not update the Apps & Features version");
     }
     Ok(Staged(executable))
+}
+
+/// Requires [`AUTHENTICODE_SIGNER`]'s signature once builds are signed.
+fn verify_signed(file: &Path) -> Result<()> {
+    AUTHENTICODE_SIGNER.map_or(Ok(()), |signer| verify_authenticode(file, signer))
 }
 
 /// Requires a valid Authenticode signature (chain and timestamp checked by
@@ -420,7 +426,7 @@ const SHORTCUT_REPOINT_SCRIPT: &str = "\
     $programs = $env:HEX_PROGRAMS; \
     if ($programs) { \
       try { \
-        $managed = Join-Path $programs 'Hex.lnk'; \
+        $managed = Join-Path $programs 'VoiceBuddy.lnk'; \
         $broken = $false; \
         if (Test-Path -LiteralPath $managed -PathType Leaf -ErrorAction SilentlyContinue) { \
           try { $existing = $shell.CreateShortcut($managed); if (-not [string]$existing.TargetPath) { $broken = $true } } catch { $broken = $true } } \
@@ -430,7 +436,7 @@ const SHORTCUT_REPOINT_SCRIPT: &str = "\
           $fresh = $shell.CreateShortcut($temp); \
           $fresh.TargetPath = $executable; \
           $fresh.Arguments = 'app'; \
-          $fresh.Description = 'Hex managed install'; \
+          $fresh.Description = 'VoiceBuddy managed install'; \
           $fresh.WorkingDirectory = $working; \
           $fresh.Save(); \
           $fs = [IO.File]::Open($temp, 'Open', 'ReadWrite'); \
@@ -455,7 +461,7 @@ const SHORTCUT_REPOINT_SCRIPT: &str = "\
             $s = $shell.CreateShortcut($file.FullName); \
             $target = [string]$s.TargetPath; \
             if (-not $target -or -not $target.StartsWith($versions, [StringComparison]::OrdinalIgnoreCase)) { continue } \
-            if ([IO.Path]::GetFileName($target) -ine 'hex.exe') { continue } \
+            if ([IO.Path]::GetFileName($target) -ine 'voicebuddy.exe') { continue } \
             $relative = $target.Substring($versions.Length).Split('\\'); \
             if ($relative.Count -ne 2 -or -not $relative[0]) { continue } \
             $matched = $true; \
@@ -469,7 +475,7 @@ const SHORTCUT_REPOINT_SCRIPT: &str = "\
             $cleanIcon = [Environment]::ExpandEnvironmentVariables($iconPath.Trim().Trim('\"')); \
             if ($cleanIcon.StartsWith($versions, [StringComparison]::OrdinalIgnoreCase)) { \
               $iconRelative = $cleanIcon.Substring($versions.Length).Split('\\'); \
-              if ($iconRelative.Count -eq 2 -and $iconRelative[0] -and $iconRelative[1] -ieq 'hex.exe') { \
+              if ($iconRelative.Count -eq 2 -and $iconRelative[0] -and $iconRelative[1] -ieq 'voicebuddy.exe') { \
                 $index = if ($comma -ge 0) { $icon.Substring($comma) } else { ',0' }; \
                 $newIcon = $executable + $index; \
                 if (-not [string]::Equals($icon, $newIcon, [StringComparison]::OrdinalIgnoreCase)) { $changed = $true } } } \
@@ -545,14 +551,14 @@ fn validate_console(path: &Path, version: &str) -> Result<()> {
         .arg("--version")
         .stdin(Stdio::null())
         .output()
-        .wrap_err("could not start the downloaded hex.com")?;
+        .wrap_err("could not start the downloaded voicebuddy.com")?;
     if !output.status.success()
         || String::from_utf8_lossy(&output.stdout)
             .split_whitespace()
             .last()
             != Some(version)
     {
-        bail!("the downloaded hex.com doesn't run this version's hex.exe");
+        bail!("the downloaded voicebuddy.com doesn't run this version's voicebuddy.exe");
     }
     Ok(())
 }
@@ -564,17 +570,17 @@ pub fn console_missing() -> bool {
     else {
         return false;
     };
-    !executable.with_file_name("hex.com").is_file()
-        || !support.join("bin").join("hex.com").is_file()
+    !executable.with_file_name("voicebuddy.com").is_file()
+        || !support.join("bin").join("voicebuddy.com").is_file()
 }
 
 /// Adds a release's verified `hex.com` beside the running `hex.exe` and on
 /// PATH, for an install whose updater predates it. hex.com only starts the
 /// `hex.exe` beside it, so any release's copy serves this version.
 pub fn install_console(file: &Path) -> Result<()> {
-    verify_authenticode(file, AUTHENTICODE_SIGNER)?;
+    verify_signed(file)?;
     let support = crate::app_paths::support_dir()?;
-    let beside = std::env::current_exe()?.with_file_name("hex.com");
+    let beside = std::env::current_exe()?.with_file_name("voicebuddy.com");
     replace_file(file, &beside)?;
     validate_console(&beside, crate::VERSION)?;
     publish_console(&support, &beside)
@@ -585,7 +591,7 @@ pub fn install_console(file: &Path) -> Result<()> {
 fn publish_console(support: &Path, console: &Path) -> Result<()> {
     let bin = support.join("bin");
     fs::create_dir_all(&bin)?;
-    replace_file(console, &bin.join("hex.com"))?;
+    replace_file(console, &bin.join("voicebuddy.com"))?;
     add_to_path(&bin)
 }
 
@@ -697,16 +703,16 @@ pub(super) fn activate(
     let versions = support.join("versions");
     let version_dir = versions.join(version);
     fs::create_dir_all(&version_dir)?;
-    let executable = version_dir.join("hex.exe");
-    let staged = version_dir.join("hex.exe.partial");
+    let executable = version_dir.join("voicebuddy.exe");
+    let staged = version_dir.join("voicebuddy.exe.partial");
     let _ = fs::remove_file(&staged);
     crate::durable::rename_atomic(staging, &staged)?;
     // FlushFileBuffers requires write access on Windows, unlike fsync.
     sync_file(&staged)?;
     crate::durable::rename_atomic(&staged, &executable)?;
     if let Some(console) = console {
-        let installed = version_dir.join("hex.com");
-        let staged = version_dir.join("hex.com.partial");
+        let installed = version_dir.join("voicebuddy.com");
+        let staged = version_dir.join("voicebuddy.com.partial");
         let _ = fs::remove_file(&staged);
         crate::durable::rename_atomic(console, &staged)?;
         sync_file(&staged)?;
@@ -799,9 +805,9 @@ mod tests {
     fn installed(name: &str) -> (PathBuf, PathBuf, PathBuf) {
         let profile = std::env::temp_dir().join(format!("hex-win-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&profile);
-        let support = profile.join("hex");
+        let support = profile.join("voicebuddy");
         fs::create_dir_all(support.join(r"versions\3.3.0")).unwrap();
-        let executable = support.join(r"versions\3.3.0\hex.exe");
+        let executable = support.join(r"versions\3.3.0\voicebuddy.exe");
         fs::write(&executable, b"hex").unwrap();
         let canonical = |path: &Path| path.canonicalize().unwrap();
         (
@@ -815,7 +821,7 @@ mod tests {
     fn the_installed_layout_is_eligible_and_others_say_why() {
         let (profile, support, executable) = installed("layout");
         assert_eq!(check_layout(&executable, &support, &profile), Ok(()));
-        let loose = profile.join("hex.exe");
+        let loose = profile.join("voicebuddy.exe");
         fs::write(&loose, b"hex").unwrap();
         assert_eq!(
             check_layout(&loose.canonicalize().unwrap(), &support, &profile),
@@ -832,10 +838,10 @@ mod tests {
     #[test]
     fn both_installers_receipts_verify_and_an_ansi_one_is_repaired() {
         let (profile, support, _) = installed("receipt");
-        let root = profile.join("hex");
+        let root = profile.join("voicebuddy");
         let receipt = |root: &str| {
             format!(
-                r#"{{"app":"hex","artifact":"desktop","channel":"dev","method":"direct","root":"{}"}}"#,
+                r#"{{"app":"voicebuddy","artifact":"desktop","channel":"dev","method":"direct","root":"{}"}}"#,
                 root.replace('\\', "\\\\")
             )
         };
@@ -871,7 +877,7 @@ mod tests {
         // A record another installer wrote is left alone.
         fs::write(
             root.join("install.json"),
-            r#"{"app":"hex","artifact":"desktop","channel":"stable","method":"msix","root":"x"}"#,
+            r#"{"app":"voicebuddy","artifact":"desktop","channel":"stable","method":"msix","root":"x"}"#,
         )
         .unwrap();
         assert_eq!(repair_receipt(&root), Err(Ineligible::Receipt));
@@ -883,11 +889,11 @@ mod tests {
         let root = std::env::temp_dir().join(format!("hex-win-activate-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("versions/1.0.0")).unwrap();
-        fs::write(root.join("versions/1.0.0/hex.exe"), b"old").unwrap();
+        fs::write(root.join("versions/1.0.0/voicebuddy.exe"), b"old").unwrap();
         fs::create_dir_all(root.join("versions/0.9.0")).unwrap();
-        fs::write(root.join("versions/0.9.0/hex.exe"), b"older").unwrap();
+        fs::write(root.join("versions/0.9.0/voicebuddy.exe"), b"older").unwrap();
         fs::write(root.join("current-version"), "1.0.0\n").unwrap();
-        let staging = root.join("hex.exe.staging");
+        let staging = root.join("voicebuddy.exe.staging");
         fs::write(&staging, b"new").unwrap();
 
         let executable = activate(&root, "1.1.0", &staging, None).unwrap();
@@ -900,7 +906,7 @@ mod tests {
             "1.1.0"
         );
         assert_eq!(
-            fs::read(root.join("versions/1.0.0/hex.exe")).unwrap(),
+            fs::read(root.join("versions/1.0.0/voicebuddy.exe")).unwrap(),
             b"old"
         );
         assert!(!root.join("versions/0.9.0").exists());
@@ -909,9 +915,15 @@ mod tests {
 
     #[test]
     fn path_entries_match_without_case_or_a_trailing_backslash() {
-        let path = r"C:\Windows;C:\Users\Jo\AppData\Roaming\hex\bin\;D:\tools";
-        assert!(path_contains(path, r"c:\users\jo\appdata\roaming\HEX\bin"));
-        assert!(!path_contains(path, r"C:\Users\Jo\AppData\Roaming\hex"));
+        let path = r"C:\Windows;C:\Users\Jo\AppData\Roaming\voicebuddy\bin\;D:\tools";
+        assert!(path_contains(
+            path,
+            r"c:\users\jo\appdata\roaming\VOICEBUDDY\bin"
+        ));
+        assert!(!path_contains(
+            path,
+            r"C:\Users\Jo\AppData\Roaming\voicebuddy"
+        ));
         assert!(!path_contains("", r"C:\hex\bin"));
     }
 
@@ -1009,19 +1021,19 @@ mod tests {
     fn hard_link_staging_and_restart_handoff_work_end_to_end() {
         let (profile, support, old) = installed("e2e-handoff");
         fs::write(support.join("current-version"), "3.3.0\n").unwrap();
-        let stale = support.join(r"versions\1.0.0\hex.exe");
+        let stale = support.join(r"versions\1.0.0\voicebuddy.exe");
         fs::create_dir_all(stale.parent().unwrap()).unwrap();
         fs::write(&stale, b"stale").unwrap();
         let updates = support.join("updates");
         fs::create_dir_all(&updates).unwrap();
         let download = updates.join("download.exe");
-        let staging = updates.join("hex.exe.staging");
+        let staging = updates.join("voicebuddy.exe.staging");
         fs::write(&download, b"simulated-binary").unwrap();
 
         link_or_copy(&download, &staging).unwrap();
         sync_file(&staging).unwrap();
         let installed = activate(&support, "9.9.9", &staging, None).unwrap();
-        assert_eq!(installed, support.join(r"versions\9.9.9\hex.exe"));
+        assert_eq!(installed, support.join(r"versions\9.9.9\voicebuddy.exe"));
         assert_eq!(fs::read(&installed).unwrap(), b"simulated-binary");
         assert!(old.exists(), "previous current-version must remain intact");
         assert!(!stale.exists(), "older unused version must be pruned");
@@ -1087,16 +1099,16 @@ mod tests {
         let local = dirs::data_local_dir().expect("a local app data folder");
         let root = local.join(format!("hex-win-shortcuts-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        let support = root.join("hex");
-        let old = support.join(r"versions\1.0.0\hex.exe");
-        let new = support.join(r"versions\2.0.0\hex.exe");
+        let support = root.join("voicebuddy");
+        let old = support.join(r"versions\1.0.0\voicebuddy.exe");
+        let new = support.join(r"versions\2.0.0\voicebuddy.exe");
         fs::create_dir_all(old.parent().unwrap()).unwrap();
         fs::create_dir_all(new.parent().unwrap()).unwrap();
         fs::write(&old, b"old").unwrap();
         fs::write(&new, b"new").unwrap();
         let folder = root.join("shortcuts");
         fs::create_dir_all(&folder).unwrap();
-        let elsewhere = root.join("elsewhere").join("hex.exe");
+        let elsewhere = root.join("elsewhere").join("voicebuddy.exe");
         fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
         fs::write(&elsewhere, b"other").unwrap();
 
@@ -1106,12 +1118,18 @@ mod tests {
             "%LOCALAPPDATA%\\{},0",
             old.strip_prefix(&local).unwrap().display()
         );
-        let managed = folder.join("Hex.lnk");
+        let managed = folder.join("VoiceBuddy.lnk");
         let foreign = folder.join("Foreign.lnk");
         let unrelated = folder.join("Unrelated.lnk");
         let stored_icon = create_shortcuts([
-            (&managed, &old, "Hex managed install", "app", &icon),
-            (&foreign, &elsewhere, "Hex managed install", "app", ""),
+            (&managed, &old, "VoiceBuddy managed install", "app", &icon),
+            (
+                &foreign,
+                &elsewhere,
+                "VoiceBuddy managed install",
+                "app",
+                "",
+            ),
             (&unrelated, &elsewhere, "", "", ""),
         ]);
         assert_eq!(
@@ -1160,8 +1178,8 @@ mod tests {
         let local = dirs::data_local_dir().expect("a local app data folder");
         let root = local.join(format!("hex-win-broken-shortcut-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        let support = root.join("hex");
-        let executable = support.join(r"versions\2.0.0\hex.exe");
+        let support = root.join("voicebuddy");
+        let executable = support.join(r"versions\2.0.0\voicebuddy.exe");
         let working = executable.parent().unwrap().to_path_buf();
         fs::create_dir_all(&working).unwrap();
         fs::write(&executable, b"new").unwrap();
@@ -1169,7 +1187,7 @@ mod tests {
         let staging = support.join("updates");
         let folder = root.join("shortcuts");
         fs::create_dir_all(&folder).unwrap();
-        let managed = folder.join("Hex.lnk");
+        let managed = folder.join("VoiceBuddy.lnk");
         let folders = [folder, PathBuf::new(), PathBuf::new()];
 
         // A link the user removed stays removed: the update never creates one.
@@ -1207,7 +1225,7 @@ mod tests {
             [
                 executable.display().to_string(),
                 "app".to_owned(),
-                "Hex managed install".to_owned(),
+                "VoiceBuddy managed install".to_owned(),
                 std::env::var("USERPROFILE")
                     .ok()
                     .filter(|v| !v.is_empty())
@@ -1260,7 +1278,7 @@ mod tests {
         .find_map(|path| signer_of(&path).map(|signer| (path, signer)))
         .expect("a validly signed system program");
         verify_authenticode(&signed, &signer).unwrap();
-        assert!(verify_authenticode(&signed, AUTHENTICODE_SIGNER).is_err());
+        assert!(verify_authenticode(&signed, "Someone else").is_err());
 
         let unsigned =
             std::env::temp_dir().join(format!("hex-unsigned-{}.exe", std::process::id()));

@@ -67,7 +67,7 @@ pub(crate) fn install<S: 'static>(app: &mut rune::App<S>) {
         OverlaySpec,
     };
     // Installed at launch, hidden until a picker opens.
-    let spec = OverlaySpec::new("Hex Paste Last", (view::CARD_W, 560.0), panel)
+    let spec = OverlaySpec::new("VoiceBuddy Paste Last", (view::CARD_W, 560.0), panel)
         .options(OverlayOptions {
             placement: Some(OverlayPlacement::FullScreen),
             input: OverlayInput::Regions,

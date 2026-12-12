@@ -295,7 +295,7 @@ mod tests {
     fn without_a_configuration_the_row_says_hex_sets_it_up() {
         let ui = new_mac(false);
         let rows = rows(&ui, ItemStatus::Todo);
-        assert_eq!(rows[0].line, "Hex sets it up next");
+        assert_eq!(rows[0].line, "VoiceBuddy sets it up next");
     }
 
     #[test]

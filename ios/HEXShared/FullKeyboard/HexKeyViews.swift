@@ -66,7 +66,8 @@ final class HexKeyControl: UIControl {
     }
 
     private func updateAccessibility() {
-        let label = opensHexToDictate ? "Open Hex to dictate" : "Dictate with Hex"
+        let label = opensHexToDictate
+            ? "Open VoiceBuddy to dictate" : String(localized: "Dictate with Hex")
         accessibilityLabel = translatingTo.map { "\(label), \(TranslationPasteChoice.translatingLabel(target: $0))" } ?? label
         accessibilityHint = "Tap to dictate, hold to talk, slide for styles"
     }
