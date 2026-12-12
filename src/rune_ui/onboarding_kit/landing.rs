@@ -97,7 +97,7 @@ pub(crate) fn heading(p: Paint, key: &str, title: &str, lead: &str) -> El {
         .transition(step_replace())
         .child(text(title).key("title").font(title_font(p)).color(p.text()))
         .child(
-            text(lead)
+            text(crate::brand::label(lead))
                 .key("lead")
                 .font(LEAD)
                 .color(p.muted())

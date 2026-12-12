@@ -1483,7 +1483,7 @@ mod tests {
     fn the_ready_line_names_what_starts_dictation() {
         assert_eq!(
             readiness_message("System default", "Alt", &DesktopShortcuts::Registered, true),
-            "Hex dictation is ready on System default. Hold Alt to dictate; Ctrl-C stops."
+            "VoiceBuddy dictation is ready on System default. Hold Alt to dictate; Ctrl-C stops."
         );
         assert_eq!(
             readiness_message(
@@ -1492,7 +1492,7 @@ mod tests {
                 &DesktopShortcuts::Portal(Vec::new()),
                 false
             ),
-            "Hex dictation is ready on Yeti. Hold Alt+Space to dictate; Ctrl-C stops."
+            "VoiceBuddy dictation is ready on Yeti. Hold Alt+Space to dictate; Ctrl-C stops."
         );
         let unregistered =
             readiness_message("Yeti", "Alt+Space", &DesktopShortcuts::Unregistered, true);
@@ -1500,17 +1500,17 @@ mod tests {
 
         let service = readiness_message("Yeti", "Alt+Space", &DesktopShortcuts::Commands, true);
         assert!(service.contains("No shortcut is bound"));
-        assert!(service.contains("`hex dictation start`"));
-        assert!(service.contains("`hex dictation stop`"));
-        assert!(service.contains("`hex dictation toggle`"));
+        assert!(service.contains("`voicebuddy dictation start`"));
+        assert!(service.contains("`voicebuddy dictation stop`"));
+        assert!(service.contains("`voicebuddy dictation toggle`"));
         assert!(service.contains("desktop's keybindings"));
         assert!(!service.contains("Hold"));
 
         let foreground = readiness_message("Yeti", "Alt+Space", &DesktopShortcuts::Commands, false);
         assert!(foreground.contains("No shortcut is bound"));
-        assert!(foreground.contains("can't receive `hex` commands"));
-        assert!(foreground.contains("run `hex start`"));
-        assert!(foreground.contains("`hex dictation toggle`"));
+        assert!(foreground.contains("can't receive `voicebuddy` commands"));
+        assert!(foreground.contains("run `voicebuddy start`"));
+        assert!(foreground.contains("`voicebuddy dictation toggle`"));
         assert!(!foreground.contains("Hold"));
     }
 

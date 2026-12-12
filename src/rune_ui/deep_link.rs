@@ -16,9 +16,9 @@ const MAX_LINK: usize = 2048;
 /// The scheme this build registers: a test build's never opens the real Hex.
 pub(crate) fn scheme() -> &'static str {
     if crate::app_paths::is_macos_test_build() {
-        "hex-test"
+        "voicebuddy-test"
     } else {
-        "hex"
+        "voicebuddy"
     }
 }
 
@@ -154,7 +154,7 @@ mod tests {
     use crate::labs::Feature;
 
     fn read(link: &str) -> Option<Result<Target, String>> {
-        parse(link, "hex")
+        parse(link, "voicebuddy")
     }
 
     fn lab(id: &str) -> Target {
@@ -167,12 +167,18 @@ mod tests {
     #[test]
     fn reads_labs_links() {
         let store = Target::Labs(LabsLink::default());
-        assert_eq!(read("hex://labs"), Some(Ok(store.clone())));
-        assert_eq!(read("hex://labs/"), Some(Ok(store)));
-        assert_eq!(read("hex://labs/live-text"), Some(Ok(lab("live-text"))));
-        assert_eq!(read("hex://labs/Live-Text/"), Some(Ok(lab("live-text"))));
+        assert_eq!(read("voicebuddy://labs"), Some(Ok(store.clone())));
+        assert_eq!(read("voicebuddy://labs/"), Some(Ok(store)));
         assert_eq!(
-            parse("hex-test://labs/meetings", "hex-test"),
+            read("voicebuddy://labs/live-text"),
+            Some(Ok(lab("live-text")))
+        );
+        assert_eq!(
+            read("voicebuddy://labs/Live-Text/"),
+            Some(Ok(lab("live-text")))
+        );
+        assert_eq!(
+            parse("voicebuddy-test://labs/meetings", "voicebuddy-test"),
             Some(Ok(lab("meetings")))
         );
     }
@@ -181,22 +187,25 @@ mod tests {
     fn reads_the_labs_stores_tab_chip_and_search() {
         let labs = |link: LabsLink| Some(Ok(Target::Labs(link)));
         assert_eq!(
-            read("hex://labs?tab=on"),
+            read("voicebuddy://labs?tab=on"),
             labs(LabsLink {
                 turned_on: true,
                 ..LabsLink::default()
             })
         );
-        assert_eq!(read("hex://labs?tab=discover"), labs(LabsLink::default()));
         assert_eq!(
-            read("hex://labs?category=Meetings"),
+            read("voicebuddy://labs?tab=discover"),
+            labs(LabsLink::default())
+        );
+        assert_eq!(
+            read("voicebuddy://labs?category=Meetings"),
             labs(LabsLink {
                 category: Some("meetings".into()),
                 ..LabsLink::default()
             })
         );
         assert_eq!(
-            read("hex://labs?search=paste%20last&tab=on"),
+            read("voicebuddy://labs?search=paste%20last&tab=on"),
             labs(LabsLink {
                 turned_on: true,
                 search: Some("paste last".into()),
@@ -204,7 +213,7 @@ mod tests {
             })
         );
         assert_eq!(
-            read("hex://labs/live-text?category=dictation&search=live+text"),
+            read("voicebuddy://labs/live-text?category=dictation&search=live+text"),
             labs(LabsLink {
                 lab: Some("live-text".into()),
                 category: Some("dictation".into()),
@@ -213,7 +222,7 @@ mod tests {
             })
         );
         assert_eq!(
-            read("hex://labs?search=&category=&other=1"),
+            read("voicebuddy://labs?search=&category=&other=1"),
             labs(LabsLink::default())
         );
     }
@@ -221,33 +230,34 @@ mod tests {
     #[test]
     fn reads_settings_links() {
         assert_eq!(
-            read("hex://settings/history"),
+            read("voicebuddy://settings/history"),
             Some(Ok(Target::Settings("history".into())))
         );
-        assert!(matches!(read("hex://settings"), Some(Err(_))));
-        assert!(matches!(read("hex://labs/%FF"), Some(Err(_))));
+        assert!(matches!(read("voicebuddy://settings"), Some(Err(_))));
+        assert!(matches!(read("voicebuddy://labs/%FF"), Some(Err(_))));
     }
 
     #[test]
     fn leaves_other_links_alone() {
         for other in [
-            "hex://story/hud/processing",
-            "hex-test://labs/live-text",
+            "voicebuddy://story/hud/processing",
+            "voicebuddy-test://labs/live-text",
             "https://labs/live-text",
-            "hex://elsewhere",
+            "voicebuddy://elsewhere",
+            "hex://labs",
             "not a link",
             "",
         ] {
             assert_eq!(read(other), None, "{other}");
         }
-        let long = format!("hex://labs/{}", "a".repeat(MAX_LINK));
+        let long = format!("voicebuddy://labs/{}", "a".repeat(MAX_LINK));
         assert_eq!(read(&long), None);
     }
 
     #[test]
     fn every_feature_has_a_link_that_reads_back() {
         for feature in Feature::ALL {
-            let link = labs_link("hex", feature);
+            let link = labs_link("voicebuddy", feature);
             assert_eq!(read(&link), Some(Ok(lab(feature.name()))), "{link}");
         }
     }

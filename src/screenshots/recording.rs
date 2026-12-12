@@ -324,7 +324,7 @@ mod tests {
         assert!(!mux_failed_1 && !mux_failed_2);
         let name = first.file_name().unwrap().to_string_lossy().into_owned();
         assert!(
-            name.starts_with("Hex Recording ") && name.ends_with(".mp4"),
+            name.starts_with("VoiceBuddy Recording ") && name.ends_with(".mp4"),
             "{name}"
         );
         assert_ne!(first, second);

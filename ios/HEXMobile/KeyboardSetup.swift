@@ -8,9 +8,9 @@ import UIKit
 @Observable
 final class KeyboardSetupMonitor {
     #if HEX_RESEARCH
-    static let keyboardBundleID = "anomaly.hex.mobile.research.keyboard"
+    static let keyboardBundleID = "app.jyu.voicebuddy.mobile.research.keyboard"
     #else
-    static let keyboardBundleID = "anomaly.hex.mobile.keyboard"
+    static let keyboardBundleID = "app.jyu.voicebuddy.mobile.keyboard"
     #endif
 
     private let bridge: KeyboardBridge
@@ -271,7 +271,7 @@ struct SetupSheet: View {
 
             VStack(spacing: 0) {
                 row(
-                    title: "Hex Keyboard",
+                    title: "Keyboard",
                     status: keyboardStatus,
                     icon: monitor.keyboardAdded == true ? .done : .todo
                 )

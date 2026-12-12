@@ -32,6 +32,7 @@ mod apple_speech;
 mod application_catalog;
 #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(dead_code))]
 mod audio;
+mod brand;
 #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(dead_code))]
 mod calendar;
 #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(dead_code))]
@@ -132,7 +133,8 @@ fn main() -> Result<()> {
     // SAFETY: Before any other thread exists to read the environment.
     unsafe { std::env::set_var("GGML_METAL_TENSOR_DISABLE", "1") };
     color_eyre::install()?;
-    let cli = Cli::parse_from(mcp_alias_arguments(std::env::args_os().collect()));
+    let cli = Cli::try_parse_from(mcp_alias_arguments(std::env::args_os().collect()))
+        .unwrap_or_else(brand::clap_exit);
     let executable_name = std::env::current_exe()
         .ok()
         .and_then(|path| path.file_stem().map(ToOwned::to_owned));
@@ -208,7 +210,8 @@ fn main() -> Result<()> {
     let log_dir = app_paths::init_process_logging(&SHUTDOWN)?;
 
     let event_path = log_dir.join("live.ndjson");
-    let bundled_service = executable_name.as_deref() == Some(std::ffi::OsStr::new("hex-service"));
+    let bundled_service =
+        executable_name.as_deref() == Some(std::ffi::OsStr::new("voicebuddy-service"));
     let command = cli.command.unwrap_or({
         if bundled_watcher {
             Command::App {
@@ -446,7 +449,7 @@ fn mcp_alias_arguments(mut arguments: Vec<std::ffi::OsString>) -> Vec<std::ffi::
     let alias = arguments
         .first()
         .and_then(|program| std::path::Path::new(program).file_stem())
-        .is_some_and(|stem| stem == "hex-meetings-mcp");
+        .is_some_and(|stem| stem == "voicebuddy-meetings-mcp");
     if alias && arguments.get(1).is_none_or(|argument| argument != "mcp") {
         arguments.insert(1, "mcp".into());
     }
@@ -455,7 +458,7 @@ fn mcp_alias_arguments(mut arguments: Vec<std::ffi::OsString>) -> Vec<std::ffi::
 
 #[cfg(target_os = "macos")]
 fn is_bundled_app_executable(name: Option<&std::ffi::OsStr>) -> bool {
-    name.is_some_and(|name| name == "hex")
+    name.is_some_and(|name| name == "voicebuddy" || name == "hex")
 }
 
 /// Whether this launch runs the app: `hex app` without `--hidden` or Rune's
@@ -490,15 +493,15 @@ mod tests {
             .command
         };
         assert!(matches!(
-            parse(&["/Users/alex/.local/bin/hex-meetings-mcp"]),
+            parse(&["/Users/alex/.local/bin/voicebuddy-meetings-mcp"]),
             Some(Command::Control(ControlCli::Mcp { meetings_dir: None }))
         ));
         assert!(matches!(
-            parse(&["hex-meetings-mcp", "--meetings-dir", "/tmp/mirror"]),
+            parse(&["voicebuddy-meetings-mcp", "--meetings-dir", "/tmp/mirror"]),
             Some(Command::Control(ControlCli::Mcp { meetings_dir: Some(directory) })) if directory.ends_with("mirror")
         ));
         assert!(matches!(
-            parse(&["hex-meetings-mcp", "mcp"]),
+            parse(&["voicebuddy-meetings-mcp", "mcp"]),
             Some(Command::Control(ControlCli::Mcp { .. }))
         ));
         assert!(parse(&["hex"]).is_none());
@@ -534,7 +537,7 @@ mod tests {
 
         for shell in [Shell::Bash, Shell::Zsh, Shell::Fish] {
             let mut script = Vec::new();
-            clap_complete::generate(shell, &mut Cli::command(), "hex", &mut script);
+            clap_complete::generate(shell, &mut Cli::command(), "voicebuddy", &mut script);
             let script = String::from_utf8(script).expect("a completion script is UTF-8");
             assert!(
                 script.contains("dictation"),
@@ -692,8 +695,10 @@ mod tests {
 
     #[test]
     fn the_packaged_executable_launches_the_app() {
-        assert!(is_bundled_app_executable(Some("hex".as_ref())));
-        assert!(!is_bundled_app_executable(Some("hex-service".as_ref())));
+        assert!(is_bundled_app_executable(Some("voicebuddy".as_ref())));
+        assert!(!is_bundled_app_executable(Some(
+            "voicebuddy-service".as_ref()
+        )));
     }
 
     #[test]
@@ -704,14 +709,16 @@ mod tests {
                 is_bundled_app_executable(std::path::Path::new(&arguments[0]).file_stem());
             opens_app(Cli::parse_from(arguments).command.as_ref(), bundled)
         };
-        assert!(opens(&["hex"]));
-        assert!(opens(&["/Applications/Hex.app/Contents/MacOS/hex"]));
+        assert!(opens(&["voicebuddy"]));
+        assert!(opens(&[
+            "/Applications/VoiceBuddy.app/Contents/MacOS/voicebuddy"
+        ]));
         assert!(opens(&["hex", "app"]));
         assert!(opens(&["hex", "app", "--device", "MacBook Pro Microphone"]));
         assert!(!opens(&["hex", "app", "--", "--snap", "/tmp/a.png"]));
         assert!(!opens(&["hex", "app", "--hidden"]));
-        assert!(!opens(&["hex-service"]));
-        assert!(!opens(&["hex-meetings-mcp"]));
+        assert!(!opens(&["voicebuddy-service"]));
+        assert!(!opens(&["voicebuddy-meetings-mcp"]));
         for command in [
             &["status"][..],
             &["quit"],
@@ -755,7 +762,7 @@ fn main() -> Result<()> {
     // Then, before anything prints, join the terminal that ran `hex`.
     windows::attach_parent_console();
     if let Err(error) = dll_search {
-        eprintln!("hex: SetDefaultDllDirectories failed: {error}");
+        eprintln!("voicebuddy: SetDefaultDllDirectories failed: {error}");
     }
     if let Some(result) = dictation::cleanup::cleanup_eval::try_run() {
         return result;

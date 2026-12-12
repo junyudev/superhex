@@ -464,7 +464,7 @@ fn the_open_recordings_foot_opens_the_live_meeting() {
     rt.state.open_meeting = Some(Arc::new(move |id| record.lock().unwrap().push(id)));
     open_recording(&mut rt);
     // Before the call has words the foot is the plain link.
-    assert!(texts(&rt).contains(&"Open in Hex".to_string()), "{:?}", texts(&rt));
+    assert!(texts(&rt).contains(&"Open in VoiceBuddy".to_string()), "{:?}", texts(&rt));
     assert!(rt.find("peek").is_none());
     let [_, y, _, h] = laid_out(&rt, "pill");
     assert_eq!(h, panel::open_height_without_notice() + panel::LINK_FOOT);
@@ -482,7 +482,7 @@ fn the_open_recordings_foot_opens_the_live_meeting() {
     rt.update(|c, _| c.live.entries = call());
     landed(&mut rt);
     assert!(rt.find("peek").is_none());
-    assert!(texts(&rt).contains(&"Open in Hex".to_string()));
+    assert!(texts(&rt).contains(&"Open in VoiceBuddy".to_string()));
     assert!(!texts(&rt).iter().any(|text| text.ends_with("Then let's ship it.")));
     let [_, _, _, h] = laid_out(&rt, "pill");
     assert_eq!(h, panel::open_height_without_notice() + panel::LINK_FOOT);

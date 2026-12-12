@@ -8,7 +8,7 @@ use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
 use crate::desktop::login_item::{LoginItemStatus, from_rune};
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const VALUE_NAME: &str = "Hex";
+const VALUE_NAME: &str = "VoiceBuddy";
 
 fn rune_options() -> rune::login_item::LoginItemOptions {
     rune::login_item::LoginItemOptions::new()
@@ -121,7 +121,7 @@ fn starts_another_version(
         return false;
     };
     let is_current = current.is_some_and(|current| {
-        version.eq_ignore_ascii_case(&format!(r"{}\hex.exe", current.trim()))
+        version.eq_ignore_ascii_case(&format!(r"{}\voicebuddy.exe", current.trim()))
     });
     is_current
         && command.to_lowercase().contains(&versions)
@@ -148,8 +148,8 @@ mod tests {
     #[test]
     fn startup_command_quotes_paths_with_spaces() {
         assert_eq!(
-            startup_command(Path::new(r"C:\Program Files\Hex\hex.exe")),
-            r#""C:\Program Files\Hex\hex.exe" app --hidden"#
+            startup_command(Path::new(r"C:\Program Files\VoiceBuddy\voicebuddy.exe")),
+            r#""C:\Program Files\VoiceBuddy\voicebuddy.exe" app --hidden"#
         );
     }
 
@@ -157,9 +157,9 @@ mod tests {
     /// login on the 3.3.0 executable.
     #[test]
     fn a_manual_upgrade_moves_launch_at_login_to_the_current_version() {
-        let support = Path::new(r"C:\Users\Jürgen\AppData\Roaming\hex");
-        let running = support.join(r"versions\3.4.0\hex.exe");
-        let old = r#""C:\Users\Jürgen\AppData\Roaming\hex\versions\3.3.0\hex.exe" app --hidden"#;
+        let support = Path::new(r"C:\Users\Jürgen\AppData\Roaming\voicebuddy");
+        let running = support.join(r"versions\3.4.0\voicebuddy.exe");
+        let old = r#""C:\Users\Jürgen\AppData\Roaming\voicebuddy\versions\3.3.0\voicebuddy.exe" app --hidden"#;
         let moves = |command: &str, executable: &Path, current: Option<&str>| {
             starts_another_version(command, executable, support, current)
         };
@@ -174,14 +174,14 @@ mod tests {
         assert!(!moves(old, &running, None));
         // A value outside the managed layout is the user's.
         assert!(!moves(
-            r#""D:\Tools\hex.exe" app --hidden"#,
+            r#""D:\Tools\voicebuddy.exe" app --hidden"#,
             &running,
             Some("3.4.0")
         ));
         // A copy running outside the layout, such as a build.
         assert!(!moves(
             old,
-            Path::new(r"C:\src\hex\target\release\hex.exe"),
+            Path::new(r"C:\src\hex\target\release\voicebuddy.exe"),
             Some("3.4.0")
         ));
     }

@@ -197,7 +197,33 @@ struct HexStatusDot: View {
     }
 }
 
-/// Hex's concentric-hexagon brand mark (`site/src/App.tsx`).
+/// A small, single-color version of VoiceBuddy's bear, shared with the keyboard.
+enum HexMarkPath {
+    static func draw(in context: CGContext, rect: CGRect, color: UIColor, coreColor: UIColor?) {
+        context.saveGState()
+        defer { context.restoreGState() }
+        let scale = min(rect.width, rect.height) / 64
+        context.translateBy(x: rect.midX, y: rect.midY)
+        context.scaleBy(x: scale, y: scale)
+        context.rotate(by: -.pi / 10)
+        context.setFillColor(color.cgColor)
+        for x in [-26, 9] {
+            context.fillEllipse(in: CGRect(x: x, y: -26, width: 17, height: 17))
+        }
+        context.addPath(CGPath(roundedRect: CGRect(x: -28, y: -22, width: 56, height: 46),
+                               cornerWidth: 21, cornerHeight: 21, transform: nil))
+        context.addPath(CGPath(roundedRect: CGRect(x: -21, y: -10, width: 44, height: 28),
+                               cornerWidth: 14, cornerHeight: 14, transform: nil))
+        context.fillPath(using: .evenOdd)
+        context.setFillColor((coreColor ?? color).cgColor)
+        for x in [-11, 7] {
+            context.addPath(CGPath(roundedRect: CGRect(x: x, y: -3, width: 7, height: 13),
+                                   cornerWidth: 3.5, cornerHeight: 3.5, transform: nil))
+            context.fillPath()
+        }
+    }
+}
+
 struct HexMarkView: View {
     var size: CGFloat = 20
     var color: Color = HexTheme.textBase
@@ -205,38 +231,10 @@ struct HexMarkView: View {
 
     var body: some View {
         Canvas { context, canvasSize in
-            let side = min(canvasSize.width, canvasSize.height)
-            let s = side / 64.0
-            let lineWidth = max(1.15, 4.5 * s)
-            let stroke = StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
-
-            func hexPath(_ points: [(CGFloat, CGFloat)]) -> Path {
-                var path = Path()
-                guard let first = points.first else { return path }
-                path.move(to: CGPoint(x: first.0 * s, y: first.1 * s))
-                for pt in points.dropFirst() {
-                    path.addLine(to: CGPoint(x: pt.0 * s, y: pt.1 * s))
-                }
-                path.closeSubpath()
-                return path
+            context.withCGContext { canvas in
+                HexMarkPath.draw(in: canvas, rect: CGRect(origin: .zero, size: canvasSize),
+                                 color: UIColor(color), coreColor: coreColor.map { UIColor($0) })
             }
-
-            let outer = hexPath([
-                (32, 4), (57, 18.5), (57, 45.5),
-                (32, 60), (7, 45.5), (7, 18.5),
-            ])
-            let middle = hexPath([
-                (32, 15), (48, 24.25), (48, 39.75),
-                (32, 49), (16, 39.75), (16, 24.25),
-            ])
-            let core = hexPath([
-                (32, 24), (39.5, 28.25), (39.5, 36.75),
-                (32, 41), (24.5, 36.75), (24.5, 28.25),
-            ])
-
-            context.stroke(outer, with: .color(color), style: stroke)
-            context.stroke(middle, with: .color(color), style: stroke)
-            context.fill(core, with: .color(coreColor ?? color))
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)

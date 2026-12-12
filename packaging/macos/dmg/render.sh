@@ -27,8 +27,8 @@ done
 tiffutil -cathidpicheck "$work/background@1x.png" "$work/background@2x.png" \
   -out "$here/background.tiff" >/dev/null 2>&1
 
-mkdir "$work/Hex.app"
+mkdir "$work/VoiceBuddy.app"
 uv run --quiet --with dmgbuild==1.6.7 dmgbuild -s "$here/layout.py" \
-  -D app="$work/Hex.app" -D background="$here/background.tiff" Hex "$work/layout.dmg"
+  -D app="$work/VoiceBuddy.app" -D background="$here/background.tiff" VoiceBuddy "$work/layout.dmg"
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/mnt" "$work/layout.dmg"
 cp "$work/mnt/.DS_Store" "$here/DS_Store"

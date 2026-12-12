@@ -1285,11 +1285,11 @@ mod tests {
         tap(&mut rt, "agents-install");
         assert_eq!(
             std::fs::read(home.join(".claude/skills/hex-annotate/SKILL.md")).unwrap(),
-            agent_install::SKILL.as_bytes()
+            crate::brand::label(agent_install::SKILL).as_bytes()
         );
         assert_eq!(
             std::fs::read(home.join(".agents/skills/hex-annotate/SKILL.md")).unwrap(),
-            agent_install::SKILL.as_bytes(),
+            crate::brand::label(agent_install::SKILL).as_bytes(),
             "Codex reads the shared copy"
         );
         assert!(

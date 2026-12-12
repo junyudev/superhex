@@ -26,7 +26,7 @@
   #error Pass /DArch=x64 or /DArch=arm64
 #endif
 #ifndef Executable
-  #error Pass /DExecutable=<path to hex.exe>
+  #error Pass /DExecutable=<path to voicebuddy.exe>
 #endif
 #ifndef OutputDir
   #define OutputDir "."
@@ -43,32 +43,32 @@
 [Setup]
 ; Keep this AppId forever: it names the Apps & Features entry that
 ; src/windows_updater.rs keeps current after self-updates.
-AppId={{6ED48C92-5177-41F4-B8D6-37B7B02CFDF4}
-AppName=Hex
+AppId={{3E538B3D-A0E1-4B13-8AC1-D47A7AAE77CC}
+AppName=VoiceBuddy
 AppVersion={#AppVersion}
-AppVerName=Hex {#AppVersion}
-AppPublisher=Anomaly Innovations, Inc.
-AppPublisherURL=https://anoma.ly/
-AppSupportURL=https://github.com/anomalyco/hex/issues
-AppUpdatesURL=https://github.com/anomalyco/hex/releases
+AppVerName=VoiceBuddy {#AppVersion}
+AppPublisher=junyudev
+AppPublisherURL=https://github.com/junyudev/superhex
+AppSupportURL=https://github.com/junyudev/superhex/issues
+AppUpdatesURL=https://github.com/junyudev/superhex/releases
 PrivilegesRequired=lowest
 ArchitecturesAllowed={#AllowedArchitectures}
 ArchitecturesInstallIn64BitMode={#AllowedArchitectures}
-DefaultDirName={userappdata}\hex
+DefaultDirName={userappdata}\voicebuddy
 DisableDirPage=yes
 UsePreviousAppDir=no
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 DisableWelcomePage=yes
 UninstallFilesDir={app}\uninstall
-UninstallDisplayName=Hex
-UninstallDisplayIcon={app}\uninstall\hex.ico
-SetupIconFile=..\..\resources\windows\hex.ico
+UninstallDisplayName=VoiceBuddy
+UninstallDisplayIcon={app}\uninstall\voicebuddy.ico
+SetupIconFile=..\..\resources\windows\voicebuddy.ico
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
 OutputDir={#OutputDir}
-OutputBaseFilename=hex-setup-{#AppVersion}-windows-{#Arch}
+OutputBaseFilename=voicebuddy-setup-{#AppVersion}-windows-{#Arch}
 CloseApplications=yes
 RestartApplications=no
 ; Adding or removing bin on PATH reaches new terminals without signing out.
@@ -88,19 +88,19 @@ SignedUninstallerDir="{#SignedEngineDir}"
 #endif
 
 [Files]
-Source: "{#Executable}"; DestDir: "{app}\versions\{#AppVersion}"; DestName: "hex.exe"; Flags: ignoreversion
+Source: "{#Executable}"; DestDir: "{app}\versions\{#AppVersion}"; DestName: "voicebuddy.exe"; Flags: ignoreversion
 #ifdef Console
-Source: "{#Console}"; DestDir: "{app}\versions\{#AppVersion}"; DestName: "hex.com"; Flags: ignoreversion
-Source: "{#Console}"; DestDir: "{app}\bin"; DestName: "hex.com"; Flags: ignoreversion
+Source: "{#Console}"; DestDir: "{app}\versions\{#AppVersion}"; DestName: "voicebuddy.com"; Flags: ignoreversion
+Source: "{#Console}"; DestDir: "{app}\bin"; DestName: "voicebuddy.com"; Flags: ignoreversion
 #endif
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\resources\windows\hex.ico"; DestDir: "{app}\uninstall"; Flags: ignoreversion
+Source: "..\..\resources\windows\voicebuddy.ico"; DestDir: "{app}\uninstall"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\Hex"; Filename: "{app}\versions\{#AppVersion}\hex.exe"; Parameters: "app"; WorkingDir: "{%USERPROFILE|{app}}"; Comment: "Hex managed install"
+Name: "{userprograms}\VoiceBuddy"; Filename: "{app}\versions\{#AppVersion}\voicebuddy.exe"; Parameters: "app"; WorkingDir: "{%USERPROFILE|{app}}"; Comment: "VoiceBuddy managed install"
 
 [Run]
-Filename: "{app}\versions\{#AppVersion}\hex.exe"; Parameters: "app"; Description: "Open Hex"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\versions\{#AppVersion}\voicebuddy.exe"; Parameters: "app"; Description: "Open VoiceBuddy"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\versions"
@@ -128,7 +128,7 @@ begin
   Bin := ExpandConstant('{app}\bin\');
   StringChangeEx(Bin, '''', '''''', True);
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-Process hex -ErrorAction SilentlyContinue | ' +
+    '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-Process voicebuddy -ErrorAction SilentlyContinue | ' +
     'Where-Object { $_.Path -and ($_.Path.StartsWith(''' + Versions + ''', [StringComparison]::OrdinalIgnoreCase) -or ' +
     '$_.Path.StartsWith(''' + Bin + ''', [StringComparison]::OrdinalIgnoreCase)) } | ' +
     'Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500"',
@@ -137,9 +137,21 @@ end;
 
 { An earlier version left running would hold the instance lock. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Previous, Destination: String;
 begin
-  StopManagedHex();
   Result := '';
+  StopManagedHex();
+  Previous := ExpandConstant('{userappdata}\superhex');
+  Destination := ExpandConstant('{userappdata}\voicebuddy');
+  if (CompareText(ExpandConstant('{app}'), Destination) <> 0) or
+     DirExists(Destination) or not DirExists(Previous) then Exit;
+  if not RenameFile(Previous, Destination) then
+  begin
+    Result := 'Could not move Superhex data to VoiceBuddy. Quit Superhex and try again.';
+    Exit;
+  end;
+  Log('Moved Superhex data to ' + Destination);
 end;
 
 function MoveFileExW(lpExistingFileName, lpNewFileName: String; dwFlags: DWORD): BOOL;
@@ -287,10 +299,10 @@ procedure FollowLaunchAtLogin();
 var
   Command: String;
 begin
-  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Hex', Command) and
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'VoiceBuddy', Command) and
      (Pos(LowerCase(ExpandConstant('{app}\versions\')), LowerCase(Command)) > 0) then
-    RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Hex',
-      '"' + ExpandConstant('{app}\versions\{#AppVersion}\hex.exe') + '" app --hidden');
+    RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'VoiceBuddy',
+      '"' + ExpandConstant('{app}\versions\{#AppVersion}\voicebuddy.exe') + '" app --hidden');
 end;
 
 { Point current-version at this version only once its files are in place,
@@ -302,16 +314,16 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
-    FlushBinary(ExpandConstant('{app}\versions\{#AppVersion}\hex.exe'));
+    FlushBinary(ExpandConstant('{app}\versions\{#AppVersion}\voicebuddy.exe'));
 #ifdef Console
-    FlushBinary(ExpandConstant('{app}\versions\{#AppVersion}\hex.com'));
-    FlushBinary(ExpandConstant('{app}\bin\hex.com'));
+    FlushBinary(ExpandConstant('{app}\versions\{#AppVersion}\voicebuddy.com'));
+    FlushBinary(ExpandConstant('{app}\bin\voicebuddy.com'));
 #endif
     WriteAtomically(ExpandConstant('{app}\current-version'), '{#AppVersion}' + #10);
     Root := ExpandConstant('{app}');
     StringChangeEx(Root, '\', '\\', True);
     WriteUtf8Atomically(ExpandConstant('{app}\install.json'),
-      '{"app":"hex","artifact":"desktop","channel":"stable","method":"direct","root":"' + Root + '"}');
+      '{"app":"voicebuddy","artifact":"desktop","channel":"stable","method":"direct","root":"' + Root + '"}');
     FollowLaunchAtLogin();
 #ifdef Console
     AddBinToPath();
@@ -328,9 +340,9 @@ begin
     { Self-updates run from newer version directories this uninstaller did
       not create, so stop any Hex running from the managed layout. }
     StopManagedHex();
-    if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Hex', Command) and
+    if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'VoiceBuddy', Command) and
        (Pos(LowerCase(ExpandConstant('{app}\versions\')), LowerCase(Command)) > 0) then
-      RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Hex');
+      RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'VoiceBuddy');
     RemoveBinFromPath();
   end;
 end;

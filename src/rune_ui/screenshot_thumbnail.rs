@@ -750,7 +750,7 @@ pub(crate) struct Thumbnail {
 impl Thumbnail {
     /// Adds the overlay, hidden, made the first time it shows.
     pub(crate) fn install<S: 'static>(app: &mut rune::App<S>) -> Self {
-        let spec = OverlaySpec::new("Hex screenshot", NOMINAL, card::view)
+        let spec = OverlaySpec::new("VoiceBuddy screenshot", NOMINAL, card::view)
             .edge(ScreenEdge::Bottom)
             .margin(0.0)
             .align(rune::Align::End)

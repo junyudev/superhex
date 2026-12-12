@@ -18,11 +18,11 @@ const ENTRY_SCHEMA: &str = "org.gnome.settings-daemon.plugins.media-keys.custom-
 const BASE: &str = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/";
 /// Every entry Hex may write, by path name.
 const ENTRIES: [&str; 5] = [
-    "hex-dictation",
-    "hex-paste-last",
-    "hex-typed-text",
-    "hex-annotate",
-    "hex-model-switch",
+    "voicebuddy-dictation",
+    "voicebuddy-paste-last",
+    "voicebuddy-typed-text",
+    "voicebuddy-annotate",
+    "voicebuddy-model-switch",
 ];
 
 /// One custom shortcut: its path name, its name in GNOME Settings, the `hex`
@@ -166,38 +166,38 @@ fn entries(settings: &AppSettings) -> Vec<Entry> {
         }
     };
     add(
-        "hex-dictation",
-        "Hex: dictation",
+        "voicebuddy-dictation",
+        "VoiceBuddy: dictation",
         "dictation toggle",
         Some(&settings.dictation_hotkey),
     );
     add(
-        "hex-paste-last",
-        "Hex: paste last dictation",
+        "voicebuddy-paste-last",
+        "VoiceBuddy: paste last dictation",
         "paste-last",
         settings.paste_last_hotkey.as_ref(),
     );
     // Only while Labs › Transform typed text is on and its key is bound.
     if settings.labs.typed_text {
         add(
-            "hex-typed-text",
-            "Hex: transform typed text",
+            "voicebuddy-typed-text",
+            "VoiceBuddy: transform typed text",
             "typed-text",
             settings.active_typed_text_hotkey(),
         );
     }
     // Labs › Model switch shortcut: one key swaps the dictation model.
     add(
-        "hex-model-switch",
-        "Hex: switch speech model",
+        "voicebuddy-model-switch",
+        "VoiceBuddy: switch speech model",
         "model switch",
         settings.active_model_switch_hotkey(),
     );
     #[cfg(hex_capture)]
     if settings.capture.enabled {
         add(
-            "hex-annotate",
-            "Hex: annotate",
+            "voicebuddy-annotate",
+            "VoiceBuddy: annotate",
             "annotate toggle",
             Some(&settings.capture.hotkey),
         );
@@ -296,42 +296,46 @@ mod tests {
         let own = |name: &str| format!("{BASE}{name}/");
         let listed = [
             own("custom0"),
-            own("hex-dictation"),
+            own("voicebuddy-dictation"),
             own("custom1"),
-            own("hex-paste-last"),
+            own("voicebuddy-paste-last"),
         ];
-        let (reset, paths) = list_after(&listed, &["hex-paste-last", "hex-dictation"]);
+        let (reset, paths) =
+            list_after(&listed, &["voicebuddy-paste-last", "voicebuddy-dictation"]);
         assert!(reset.is_empty());
         assert_eq!(paths, listed);
 
-        let (reset, paths) = list_after(&listed, &["hex-dictation", "hex-model-switch"]);
-        assert_eq!(reset, ["hex-paste-last"]);
+        let (reset, paths) = list_after(
+            &listed,
+            &["voicebuddy-dictation", "voicebuddy-model-switch"],
+        );
+        assert_eq!(reset, ["voicebuddy-paste-last"]);
         assert_eq!(
             paths,
             [
                 own("custom0"),
-                own("hex-dictation"),
+                own("voicebuddy-dictation"),
                 own("custom1"),
-                own("hex-model-switch"),
+                own("voicebuddy-model-switch"),
             ]
         );
 
         let (reset, paths) = list_after(&listed, &[]);
-        assert_eq!(reset, ["hex-dictation", "hex-paste-last"]);
+        assert_eq!(reset, ["voicebuddy-dictation", "voicebuddy-paste-last"]);
         assert_eq!(paths, [own("custom0"), own("custom1")]);
 
         // A duplicate of Hex's goes; a duplicate of the person's stays.
         let doubled = [
             own("custom0"),
-            own("hex-dictation"),
+            own("voicebuddy-dictation"),
             own("custom0"),
-            own("hex-dictation"),
+            own("voicebuddy-dictation"),
         ];
-        let (reset, paths) = list_after(&doubled, &["hex-dictation"]);
+        let (reset, paths) = list_after(&doubled, &["voicebuddy-dictation"]);
         assert!(reset.is_empty());
         assert_eq!(
             paths,
-            [own("custom0"), own("hex-dictation"), own("custom0")]
+            [own("custom0"), own("voicebuddy-dictation"), own("custom0")]
         );
     }
 
@@ -344,7 +348,11 @@ mod tests {
         };
         let entries = entries(&settings);
         assert_eq!(entries[0].arguments, "dictation toggle");
-        assert!(entries.iter().all(|entry| entry.id != "hex-paste-last"));
+        assert!(
+            entries
+                .iter()
+                .all(|entry| entry.id != "voicebuddy-paste-last")
+        );
         assert_eq!(
             shell_word("/home/a/.local/bin/hex"),
             "/home/a/.local/bin/hex"
@@ -363,14 +371,14 @@ mod tests {
             ..AppSettings::default()
         };
         let off = entries(&settings);
-        assert!(off.iter().all(|entry| entry.id != "hex-typed-text"));
-        assert!(off.iter().any(|entry| entry.id == "hex-paste-last"));
+        assert!(off.iter().all(|entry| entry.id != "voicebuddy-typed-text"));
+        assert!(off.iter().any(|entry| entry.id == "voicebuddy-paste-last"));
 
         settings.labs.typed_text = true;
         let on = entries(&settings);
         let typed = on
             .iter()
-            .find(|entry| entry.id == "hex-typed-text")
+            .find(|entry| entry.id == "voicebuddy-typed-text")
             .expect("typed text entry");
         assert_eq!(typed.arguments, "typed-text");
         assert_eq!(typed.accelerator, "<Control><Alt>t");
@@ -379,7 +387,7 @@ mod tests {
         assert!(
             entries(&settings)
                 .iter()
-                .all(|entry| entry.id != "hex-typed-text")
+                .all(|entry| entry.id != "voicebuddy-typed-text")
         );
     }
 }

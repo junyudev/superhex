@@ -104,7 +104,7 @@ own Hex:
   `~/Library/Application Support/hex`, so your own Hex there does not stop
   the bench. strobe brings the copy's window to the front only after a
   minute without keyboard or mouse input. Every profile records the
-  `anomaly-hex-identity` migration: without it, a copy whose setup isn't
+  `voicebuddy-identity` migration: without it, a copy whose setup isn't
   ready (the copy has no Microphone grant) reopens the first-run tour over
   the window, and every click lands on the tour.
 

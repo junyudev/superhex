@@ -50,7 +50,7 @@ pub(super) fn start(output: Output) -> u8 {
         Ok(status) if status.success() => {}
         Ok(_) | Err(_) => {
             return print(
-                ControlReply::error("failed", "couldn't open Hex.app; is it installed?"),
+                ControlReply::error("failed", "couldn't open VoiceBuddy.app; is it installed?"),
                 output,
             );
         }
@@ -134,14 +134,6 @@ fn start_reply() -> ControlReply {
         .stderr(std::process::Stdio::null());
     #[cfg(target_os = "linux")]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    // A Windows `hex app` from a 2.3.1 install's layout starts the managed
-    // copy and exits instead of becoming Hex, so its exit is a start in
-    // progress. Asked before the spawn, because that is the launch it
-    // describes.
-    #[cfg(target_os = "windows")]
-    let legacy_handoff = crate::updater::legacy::will_take_over();
-    #[cfg(not(target_os = "windows"))]
-    let legacy_handoff = false;
     #[cfg(target_os = "windows")]
     keep_standard_handles_from_hex();
     #[cfg(target_os = "windows")]
@@ -171,7 +163,7 @@ fn start_reply() -> ControlReply {
             && let Ok(Some(status)) = child.try_wait()
         {
             exited = Some(status);
-            if !forwards_to_hex(status, legacy_handoff) {
+            if !forwards_to_hex(status) {
                 // Keep watching for the short grace, but never past the
                 // ordinary wait.
                 give_up_at = (Instant::now() + START_GRACE).min(started + Duration::from_secs(20));
@@ -185,9 +177,7 @@ fn start_reply() -> ControlReply {
     match exited {
         // The Hex such a launch starts may only be starting; answer as the
         // ordinary wait does rather than calling the handoff a failure.
-        Some(status) if forwards_to_hex(status, legacy_handoff) => {
-            ControlReply::done(STILL_STARTING)
-        }
+        Some(status) if forwards_to_hex(status) => ControlReply::done(STILL_STARTING),
         // A successful launch that yielded found another Hex holding the
         // instance; a failed one never became Hex at all.
         Some(status) if status.success() => ControlReply::error(
@@ -261,8 +251,8 @@ fn spawn_outside_job(command: &mut std::process::Command) -> std::io::Result<std
 /// Windows a 2.3.1 install starts the managed copy in the background and
 /// exits.
 #[cfg(not(target_os = "macos"))]
-fn forwards_to_hex(status: std::process::ExitStatus, legacy_handoff: bool) -> bool {
-    status.success() && (cfg!(target_os = "linux") || legacy_handoff)
+fn forwards_to_hex(status: std::process::ExitStatus) -> bool {
+    status.success() && cfg!(target_os = "linux")
 }
 
 /// `open` arguments for `hex start`: the caller's `HEX_*` environment, then
@@ -279,9 +269,9 @@ fn open_arguments(
         None => arguments.extend([
             "-b".into(),
             if test_build {
-                "anomaly.hex.test"
+                "app.jyu.voicebuddy.test"
             } else {
-                "anomaly.hex"
+                "app.jyu.voicebuddy"
             }
             .into(),
         ]),
@@ -326,18 +316,18 @@ mod tests {
             "--env",
             "HEX_RETAIN_DICTATION_AUDIO=1",
         ];
-        let bundle = std::path::Path::new("/Applications/Hex.app");
+        let bundle = std::path::Path::new("/Applications/VoiceBuddy.app");
         assert_eq!(
             strings(open_arguments(Some(bundle), false, vars())),
-            [&env[..], &["/Applications/Hex.app"]].concat()
+            [&env[..], &["/Applications/VoiceBuddy.app"]].concat()
         );
         assert_eq!(
             strings(open_arguments(None, false, vars())),
-            [&env[..], &["-b", "anomaly.hex"]].concat()
+            [&env[..], &["-b", "app.jyu.voicebuddy"]].concat()
         );
         assert_eq!(
             strings(open_arguments(None, true, [])),
-            ["-b", "anomaly.hex.test"]
+            ["-b", "app.jyu.voicebuddy.test"]
         );
     }
 }

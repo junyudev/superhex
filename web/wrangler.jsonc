@@ -1,0 +1,17 @@
+// Deploy from web/: wrangler deploy (docs/features/release.md).
+{
+  "name": "voicebuddy-web",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "voicebuddy.jyu.app", "custom_domain": true }],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/download/*"]
+  },
+  "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "voicebuddy-releases" }]
+}
