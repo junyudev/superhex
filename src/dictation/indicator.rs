@@ -47,6 +47,11 @@ pub enum DictationIndicatorEvent {
     Submitted {
         job_id: u64,
     },
+    /// Recovery work has no recording to finish; leave an active capture alone.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Queued {
+        job_id: u64,
+    },
     Transcribing {
         // `Submitted` already enters `Transcribing`; `job_id` stays on the
         // event for listener parity and diagnostics.
@@ -296,7 +301,6 @@ impl IndicatorModel {
 
     /// Whether the HUD is recording a capture: the one phase whose only events
     /// are meters, so the only one a recovery re-ask may act on (#1793).
-    #[cfg(any(target_os = "windows", test))]
     pub fn recording(&self) -> bool {
         matches!(self.state, HudState::Recording { .. })
     }
@@ -390,7 +394,13 @@ impl IndicatorModel {
             DictationIndicatorEvent::Meter { average, .. } => {
                 self.loudness = dot_scope::loudness(average);
             }
-            DictationIndicatorEvent::Submitted { job_id } => {
+            DictationIndicatorEvent::Queued { job_id } if self.recording() => {
+                if let HudState::Recording { jobs } = &mut self.state {
+                    jobs.insert(job_id);
+                }
+            }
+            DictationIndicatorEvent::Queued { job_id }
+            | DictationIndicatorEvent::Submitted { job_id } => {
                 self.holding = false;
                 let mut jobs = self.state.take_jobs();
                 jobs.insert(job_id);
@@ -900,5 +910,38 @@ mod tests {
             false,
         );
         assert_eq!(model.status(), None);
+    }
+    #[test]
+    fn queuing_and_failing_a_retry_does_not_finish_a_new_recording() {
+        let now = Instant::now();
+        let mut model = IndicatorModel::new(Tuning::default(), now);
+        model.handle(DictationIndicatorEvent::Started, now, false);
+        model.handle(DictationIndicatorEvent::Queued { job_id: 7 }, now, false);
+        assert!(model.recording());
+
+        assert!(matches!(&model.state, HudState::Recording { jobs } if jobs.contains(&7)));
+        model.handle(
+            DictationIndicatorEvent::JobFailed {
+                job_id: 7,
+                message: None,
+            },
+            now,
+            false,
+        );
+        assert!(model.recording());
+        assert!(matches!(&model.state, HudState::Recording { jobs } if jobs.is_empty()));
+
+        model.handle(DictationIndicatorEvent::Discarded, now, false);
+        model.handle(DictationIndicatorEvent::Queued { job_id: 8 }, now, false);
+        assert!(matches!(model.state, HudState::Transcribing { .. }));
+        model.handle(
+            DictationIndicatorEvent::JobFailed {
+                job_id: 8,
+                message: None,
+            },
+            now,
+            false,
+        );
+        assert!(matches!(model.state, HudState::Failed { .. }));
     }
 }

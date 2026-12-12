@@ -4180,31 +4180,29 @@ fn a_failed_download_names_its_cause_and_offers_a_model_file() {
 }
 
 #[test]
-fn with_no_model_found_onboarding_downloads_the_recommended_model_with_no_list() {
-    for scene in ["onboarding", "mac-onboarding"] {
-        let rt = runtime(scene, false, PANE_SIZE);
-        assert!(rt.state.found.models.is_empty());
-        // The download starts on its own, before any step or pick.
+fn onboarding_waits_for_a_speech_choice_only_where_cloud_is_offered() {
+    let local = runtime("onboarding", false, PANE_SIZE);
+    assert!(local.state.found.models.is_empty());
+    assert!(matches!(
+        sent(&local),
+        [Request::ChooseModel {
+            model: TranscriptionModelId::ParakeetUnifiedEnglish,
+            ..
+        }]
+    ));
+    assert!(local.find("model-list").is_none());
+
+    for scene in [
+        "mac-onboarding-voice-buddy",
+        "mac-onboarding-voice-buddy-found",
+    ] {
+        let mac = runtime(scene, false, PANE_SIZE);
+        assert!(mac.find("model-list").is_some(), "{scene}");
+        assert!(sent(&mac).is_empty(), "{scene}: {:?}", sent(&mac));
+        assert!(mac.state.found.picked.is_none());
         assert!(
-            matches!(
-                sent(&rt),
-                [Request::ChooseModel {
-                    model: TranscriptionModelId::ParakeetUnifiedEnglish,
-                    ..
-                }]
-            ),
-            "{scene}: {:?}",
-            sent(&rt)
-        );
-        let shown = texts(&rt);
-        assert!(rt.find("model-list").is_none(), "{scene}: no model list");
-        assert!(
-            shown.contains(&"Setting up Hex".to_owned()),
-            "{scene}: {shown:?}"
-        );
-        assert!(
-            !shown.contains(&"Choose a speech model".to_owned()),
-            "{scene}: {shown:?}"
+            mac.find("first-note").is_none(),
+            "Cloud must not promise local audio"
         );
     }
 }

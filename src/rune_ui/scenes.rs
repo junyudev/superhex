@@ -403,6 +403,11 @@ pub(super) const SCENES: &[Scene] = &[
     ("shortcut-row-recording", |ui| {
         shortcut_row(ui, listening(None, HotkeyModifiers::default()));
     }),
+    // Recording with direct mouse access still to allow.
+    ("shortcut-row-recording-mouse-access", |ui| {
+        shortcut_row(ui, listening(None, HotkeyModifiers::default()));
+        ui.platform.mouse_access.needed = Some(platform::MouseAccessNeeded::Ask);
+    }),
     ("shortcut-row-held", |ui| {
         shortcut_row(ui, listening(None, HotkeyModifiers::option_command()));
     }),
@@ -495,6 +500,12 @@ pub(super) const SCENES: &[Scene] = &[
             held: HotkeyModifiers::default(),
         };
     }),
+    ("mac-voice-buddy-ready", voice_buddy::ready_scene),
+    ("mac-voice-buddy-found", voice_buddy::found_scene),
+    ("mac-voice-buddy-missing", voice_buddy::missing_scene),
+    ("mac-voice-buddy-broken", voice_buddy::broken_scene),
+    ("mac-voice-buddy-options", voice_buddy::options_scene),
+    ("mac-voice-buddy-local", voice_buddy::local_scene),
     // The microphone row following a recorded voice (`--video`), and with
     // the microphone released while idle, when no audio arrives.
     ("mac-settings-mic-level", |ui| {
@@ -1157,6 +1168,7 @@ pub(super) const SCENES: &[Scene] = &[
         ui.settings.cancel_hotkey = HotkeyBinding {
             modifiers: HotkeyModifiers::default(),
             key: Some(HotkeyKey {
+                native_mouse: None,
                 code: 105,
                 label: "F13".into(),
             }),
@@ -1178,6 +1190,12 @@ pub(super) const SCENES: &[Scene] = &[
     // practice game, and Hex is ready.
     ("mac-onboarding", |ui| {
         mac_first_run(ui, onboarding::MacStep::Setup, Page::Download)
+    }),
+    ("mac-onboarding-voice-buddy", |ui| {
+        onboarding_kit::scenes::cloud(ui, false)
+    }),
+    ("mac-onboarding-voice-buddy-found", |ui| {
+        onboarding_kit::scenes::cloud(ui, true)
     }),
     ("mac-onboarding-permissions", |ui| {
         mac_first_run(ui, onboarding::MacStep::Setup, Page::Permissions)
@@ -1366,6 +1384,8 @@ pub(super) fn fixture(shortcuts: DesktopShortcuts) -> Ui {
     let language = std::env::var("HEX_RENDER_LANGUAGE").unwrap_or_else(|_| "en".into());
     crate::desktop::i18n::apply(Some(&language));
     let settings = AppSettings {
+        // The base scenes exercise a local model on every rendering host.
+        dictation_backend: crate::dictation::backend::DictationBackend::Local,
         dictation_hotkey: HotkeyBinding {
             modifiers: HotkeyModifiers::default(),
             key: Some(HotkeyKey::named("f12")),

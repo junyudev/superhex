@@ -71,7 +71,7 @@ fn keys() -> impl Iterator<Item = &'static Key> {
 
 /// Settings `hex settings` never shows: Hex's own bookkeeping.
 #[cfg(test)]
-const INTERNAL: &[&str] = &["migrations", "mouse_shortcut_notice", "labs.groups"];
+const INTERNAL: &[&str] = &["migrations", "labs.groups"];
 
 /// Settings another `hex` command edits instead (`hex vocabulary`).
 #[cfg(test)]
@@ -772,6 +772,7 @@ mod tests {
                 key: Some(HotkeyKey {
                     code,
                     label: label.into(),
+                    native_mouse: None,
                 }),
             }
         };
@@ -827,26 +828,32 @@ mod tests {
         ShortcutRules {
             key_named: |name| match name.to_ascii_lowercase().as_str() {
                 "space" => Ok(HotkeyKey {
+                    native_mouse: None,
                     code: 49,
                     label: "Space".into(),
                 }),
                 "f5" => Ok(HotkeyKey {
+                    native_mouse: None,
                     code: 96,
                     label: "F5".into(),
                 }),
                 "left" => Ok(HotkeyKey {
+                    native_mouse: None,
                     code: 123,
                     label: "Left".into(),
                 }),
                 "microphone" => Ok(HotkeyKey {
+                    native_mouse: None,
                     code: 176,
                     label: "Mic".into(),
                 }),
                 "menu" => Ok(HotkeyKey {
+                    native_mouse: None,
                     code: 0,
                     label: "Menu".into(),
                 }),
                 name if name.chars().count() == 1 => Ok(HotkeyKey {
+                    native_mouse: None,
                     code: u16::from(name.as_bytes()[0]),
                     label: name.to_uppercase(),
                 }),
@@ -2136,6 +2143,38 @@ mod tests {
         assert!(parse_hotkey("option+mouse1", named).is_ok());
         assert!(parse_hotkey("mouse2", named).is_ok());
         assert!(parse_hotkey("mouse4", named).is_ok());
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn graduated_mouse_shortcuts_are_cli_settings_without_a_labs_switch() {
+        let named: fn(&str) -> Result<HotkeyKey, String> = |name| Ok(HotkeyKey::named(name));
+        let rules = ShortcutRules {
+            key_named: named,
+            ..rules()
+        };
+        let settings = AppSettings::default();
+        assert!(get(&settings, "labs.mouse_shortcuts").is_err());
+        for text in ["mouse4", "option+mouse5@native"] {
+            let updated = apply(&settings, "dictation_hotkey", text, &rules)
+                .unwrap()
+                .settings;
+            assert_eq!(format_hotkey(&updated.dictation_hotkey), text);
+            assert_eq!(parse_hotkey(text, named).unwrap(), updated.dictation_hotkey);
+        }
+        // A binding recorded on one mouse before it named only the button.
+        assert_eq!(
+            parse_hotkey("option+mouse5@1133:49297", named).unwrap(),
+            parse_hotkey("option+mouse5@native", named).unwrap()
+        );
+        for text in [
+            "mouse2@native",
+            "mouse5@65536:1",
+            "mouse5@1:bad",
+            "mouse5@wireless",
+        ] {
+            assert!(parse_hotkey(text, named).is_err());
+        }
     }
 
     #[test]

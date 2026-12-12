@@ -54,6 +54,7 @@ pub(crate) fn hotkey_key(
     };
     if let Some(label) = special {
         return Ok(HotkeyKey {
+            native_mouse: None,
             code,
             label: label.into(),
         });
@@ -64,6 +65,7 @@ pub(crate) fn hotkey_key(
     };
     match character {
         Some(character) => Ok(HotkeyKey {
+            native_mouse: None,
             code,
             label: character.to_uppercase().collect(),
         }),

@@ -266,8 +266,6 @@ impl AppSettings {
         }
         settings.dictation_processing.default_mode.name = "Global".into();
         settings.repair_bare_primary_clicks();
-        #[cfg(target_os = "macos")]
-        settings.repair_mouse_shortcuts();
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         settings.repair_special_keys();
         #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -276,8 +274,7 @@ impl AppSettings {
         settings.normalize_double_tap_settings();
         settings.repair_extra_dictation_shortcuts();
         // After every repair that can put Annotate back on its default
-        // shortcut, which a saved record shortcut may now share: a mouse
-        // button with Labs › Mouse shortcuts off, or a bare left click.
+        // shortcut, which a saved record shortcut may now share: a bare left click.
         #[cfg(hex_capture)]
         settings.clear_record_shortcut_sharing_capture();
         settings.migrate_legacy_replacements();

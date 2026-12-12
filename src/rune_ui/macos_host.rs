@@ -3,11 +3,14 @@
 //! update, and settings state, plus the OS-only work the panes ask for
 //! (permissions, the login item, Hex Microphone, meetings).
 //!
-//! Shortcut capture stays in the window: an AppKit local event
-//! monitor records the chord, because a modifier-only binding such as Option
-//! or Fn never reaches Rune as a key event. The listener's event tap is
-//! suspended meanwhile so the current binding can be recorded again.
+//! Shortcut capture combines local keyboard events with a temporary global
+//! mouse tap and permission-checked HID observation. Global matching is
+//! suspended until capture ends.
 
+use crate::suppression::mouse::recorder::Recorder;
+use block2::RcBlock;
+use objc2::{rc::Retained, runtime::AnyObject};
+use objc2_app_kit::{NSEvent, NSEventMask, NSEventType};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::ptr::NonNull;
@@ -16,12 +19,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use block2::RcBlock;
 use color_eyre::Result;
 use color_eyre::eyre::eyre;
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSEvent, NSEventMask, NSEventType};
 
 use super::hotkey_keys::hotkey_key;
 use super::meetings::Meeting;
@@ -93,6 +92,7 @@ impl Backend {
     pub(super) fn send(&mut self, request: Request) -> Result<()> {
         match request {
             Request::CaptureShortcutFor(_) => {
+                self.chords = None;
                 self.chords = Some(ChordWatch::start(self.wake.clone())?);
                 Ok(())
             }
@@ -134,7 +134,9 @@ impl Backend {
 
     /// Rune hides the window (`keep_running`); the window's own close hook
     /// restores the Dock policy (`macos_rune::window_closed`).
-    pub(super) fn closed(&mut self) {}
+    pub(super) fn closed(&mut self) {
+        self.chords = None;
+    }
 
     /// The runtime publishes into shared memory; nothing to pull.
     pub(super) fn refresh(&mut self) {}
@@ -181,117 +183,9 @@ impl Backend {
     }
 }
 
-/// Records chords from the window's keyboard events while Settings listens,
-/// with the listener's event tap suspended. Removing the monitor ends it.
-struct ChordWatch {
-    /// The monitor's chords, and the listener's microphone-key presses once
-    /// they are read.
-    results: Receiver<Chord>,
-    sender: Sender<Chord>,
-    /// The same recorder the monitor feeds, for presses the listener's session
-    /// tap took instead (Labs › Microphone key alone).
-    capture: Rc<RefCell<ChordCapture>>,
-    /// This watch's registration with the session tap's recorder feed.
-    watching: u64,
-    monitor: Retained<AnyObject>,
-}
-
-impl ChordWatch {
-    fn start(wake: Arc<dyn Fn() + Send + Sync>) -> Result<Self> {
-        crate::app_settings::set_hotkey_capture_active(true);
-        // A press the listener took for an earlier watch is not this one's.
-        crate::suppression::dictation_key::clear_captured();
-        let watching = crate::suppression::dictation_key::watch(wake.clone());
-        let (sender, results) = mpsc::channel();
-        let chord_sender = sender.clone();
-        // Labs › Left and right keys is read once, as recording starts.
-        let capture = Rc::new(RefCell::new(ChordCapture::with_sides(
-            crate::labs::sided_modifier_chords(),
-        )));
-        let events = capture.clone();
-        let block = RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
-            // SAFETY: AppKit passes a live event for the handler's duration.
-            let event_ref = unsafe { event.as_ref() };
-            // NSEvent's flags carry the same device-dependent side bits, and
-            // macOS's filter can rewrite a remapped Caps Lock there too.
-            let flags = crate::app_settings::normalized_modifier_flags(
-                event_ref.modifierFlags().bits() as u64,
-                crate::suppression::physical_keys::snapshot(),
-            );
-            let chord = match event_ref.r#type() {
-                NSEventType::KeyDown => {
-                    let characters = event_ref
-                        .charactersIgnoringModifiers()
-                        .map(|characters| characters.to_string());
-                    events.borrow_mut().key_down(
-                        event_ref.keyCode(),
-                        event_ref.isARepeat(),
-                        characters.as_deref(),
-                        flags,
-                    )
-                }
-                NSEventType::FlagsChanged => events.borrow_mut().flags_changed(flags),
-                // Mouse buttons record only with Labs › Mouse shortcuts on;
-                // otherwise the click reaches the window as usual.
-                NSEventType::LeftMouseDown
-                | NSEventType::RightMouseDown
-                | NSEventType::OtherMouseDown
-                    if crate::labs::mouse_shortcuts() =>
-                {
-                    events
-                        .borrow_mut()
-                        .mouse_down(event_ref.buttonNumber(), flags)
-                }
-                // Key releases still reach the window so its key state
-                // stays balanced.
-                _ => return event.as_ptr(),
-            };
-            if let Some(chord) = chord
-                && sender.send(chord).is_ok()
-            {
-                wake();
-            }
-            std::ptr::null_mut()
-        });
-        // SAFETY: the block lives as long as AppKit retains it; the monitor
-        // is removed on drop, on the main thread that installed it.
-        let monitor = unsafe {
-            NSEvent::addLocalMonitorForEventsMatchingMask_handler(
-                NSEventMask::KeyDown
-                    | NSEventMask::FlagsChanged
-                    | NSEventMask::LeftMouseDown
-                    | NSEventMask::RightMouseDown
-                    | NSEventMask::OtherMouseDown,
-                &block,
-            )
-        };
-        match monitor {
-            Some(monitor) => Ok(Self {
-                results,
-                sender: chord_sender,
-                capture,
-                watching,
-                monitor,
-            }),
-            None => {
-                crate::suppression::dictation_key::stop_watching(watching);
-                crate::app_settings::set_hotkey_capture_active(false);
-                Err(eyre!("could not watch the keyboard to record a shortcut"))
-            }
-        }
-    }
-}
-
-impl Drop for ChordWatch {
-    fn drop(&mut self) {
-        // SAFETY: the monitor came from addLocalMonitor on this thread.
-        unsafe { NSEvent::removeMonitor(&self.monitor) };
-        crate::suppression::dictation_key::stop_watching(self.watching);
-        crate::suppression::dictation_key::clear_captured();
-        crate::app_settings::set_hotkey_capture_active(false);
-    }
-}
-
+#[path = "macos_host/recorder.rs"]
+mod recorder;
+use recorder::{ChordWatch, mouse_access_view};
 /// The chord a press the listener's session tap took records, through the same
 /// capture the window's own key events use (Labs › Microphone key alone: macOS
 /// never dispatches that key to the window).
@@ -342,6 +236,9 @@ impl ChordCapture {
         let key = u16::try_from(button).ok().and_then(HotkeyKey::mouse)?;
         let mut modifiers = modifiers_from_flags(flags).without_side_constraints();
         modifiers.function = false;
+        if button < 2 && modifiers.is_empty() {
+            return None;
+        }
         self.keyed = !modifiers.is_empty();
         self.peak = HotkeyModifiers::default();
         Some(Chord::Captured(Ok(HotkeyBinding {
@@ -733,6 +630,13 @@ impl NativeHost for MacHost {
                 }
                 crate::macos_rune::quit();
             }
+            PlatformRequest::RequestMouseAccess => {
+                crate::suppression::mouse::request_access();
+            }
+            PlatformRequest::OpenMouseInputMonitoring => {
+                crate::suppression::mouse::open_input_monitoring()
+                    .map_err(|error| error.to_string())?;
+            }
             PlatformRequest::SystemAudio => {
                 self.note_permission_asked(PermissionKind::SystemAudio);
                 crate::desktop::permission_guide::clear_legacy_entries_async(
@@ -791,7 +695,7 @@ impl NativeHost for MacHost {
     }
 
     fn poll(&mut self, state: &mut PlatformState) -> bool {
-        let mut changed = false;
+        let mut changed = update(&mut state.mouse_access, mouse_access_view());
         for &kind in &state.permissions_shown {
             crate::desktop::permission_guide::clear_legacy_entries_async(kind);
         }
@@ -1517,6 +1421,10 @@ mod tests {
             for flags in [0, LEFT_OPTION, RIGHT_OPTION | LEFT_COMMAND] {
                 let mut capture = ChordCapture::default();
                 capture.flags_changed(flags);
+                if button < 2 && flags == 0 {
+                    assert!(capture.mouse_down(button, flags).is_none());
+                    continue;
+                }
                 let binding = captured(capture.mouse_down(button, flags)).unwrap();
                 assert_eq!(binding.key, HotkeyKey::mouse(button as u16));
                 assert_eq!(
@@ -1528,12 +1436,7 @@ mod tests {
                 let parsed = crate::control::settings::parse_hotkey(&text, |name| {
                     hotkey_key_named(name).map_err(str::to_owned)
                 });
-                // A bare left click is recorded, then refused (issue 411).
-                if binding.is_bare_primary_click() {
-                    assert!(parsed.is_err());
-                } else {
-                    assert_eq!(parsed.unwrap(), binding);
-                }
+                assert_eq!(parsed.unwrap(), binding);
             }
         }
         let mut capture = ChordCapture::default();
@@ -1701,6 +1604,7 @@ mod tests {
         assert_eq!(
             binding.key,
             Some(HotkeyKey {
+                native_mouse: None,
                 code: 9,
                 label: "V".into()
             })
@@ -1762,6 +1666,7 @@ mod tests {
         assert_eq!(
             binding.key,
             Some(HotkeyKey {
+                native_mouse: None,
                 code: ISO_SECTION_KEY_CODE,
                 label: "^".into()
             })
@@ -1806,6 +1711,7 @@ mod tests {
         assert_eq!(
             binding.key,
             Some(HotkeyKey {
+                native_mouse: None,
                 code: MICROPHONE_KEY_CODE,
                 label: "Mic".into()
             })
@@ -1842,6 +1748,7 @@ mod tests {
         assert_eq!(
             binding.key,
             Some(HotkeyKey {
+                native_mouse: None,
                 code: MICROPHONE_KEY_CODE,
                 label: "Mic".into()
             })
@@ -1861,6 +1768,7 @@ mod tests {
         assert_eq!(
             hotkey_key_named("microphone").unwrap(),
             HotkeyKey {
+                native_mouse: None,
                 code: MICROPHONE_KEY_CODE,
                 label: "Mic".into()
             }
@@ -1873,6 +1781,8 @@ mod tests {
     /// not by the recorder.
     #[test]
     fn the_section_key_records_alone() {
+        // AppKit gives no characters for a dead key, so the recorder names it
+        // from the active layout (as `with_sides` wires `keyboard::key_label`).
         let mut capture = ChordCapture {
             layout_label: |_| Some("^".into()),
             ..Default::default()
@@ -1883,7 +1793,8 @@ mod tests {
             binding.key,
             Some(HotkeyKey {
                 code: ISO_SECTION_KEY_CODE,
-                label: "^".into()
+                label: "^".into(),
+                native_mouse: None,
             })
         );
         assert!(binding.is_lone_section_key());

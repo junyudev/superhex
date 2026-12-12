@@ -94,22 +94,7 @@ impl ModelSlot {
 
     pub(super) fn snapshot(&self) -> HeldState {
         match self {
-            Self::Loaded(model) => {
-                #[cfg(not(target_os = "macos"))]
-                let backend = Some(model.backend().clone());
-                #[cfg(target_os = "macos")]
-                let backend = None;
-                let selection = model.gguf_selection().cloned();
-                let model_streams = selection
-                    .as_ref()
-                    .is_some_and(|selection| streams_somewhere(model, selection));
-                HeldState::Loaded {
-                    selection,
-                    backend,
-                    streams: model.stream_options().is_some(),
-                    model_streams,
-                }
-            }
+            Self::Loaded(model) => HeldState::loaded(model),
             Self::Parked {
                 selection,
                 streams,
@@ -162,6 +147,23 @@ pub(super) enum HeldState {
 }
 
 impl HeldState {
+    pub(super) fn loaded(model: &Model) -> Self {
+        #[cfg(not(target_os = "macos"))]
+        let backend = Some(model.backend().clone());
+        #[cfg(target_os = "macos")]
+        let backend = None;
+        let selection = model.gguf_selection().cloned();
+        let model_streams = selection
+            .as_ref()
+            .is_some_and(|selection| streams_somewhere(model, selection));
+        HeldState::Loaded {
+            selection,
+            backend,
+            streams: model.stream_options().is_some(),
+            model_streams,
+        }
+    }
+
     pub(super) fn streams(&self) -> bool {
         match self {
             Self::Loaded { streams, .. } | Self::Parked { streams, .. } => *streams,

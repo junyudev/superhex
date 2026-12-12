@@ -713,6 +713,7 @@ mod tests {
         let cancel = HotkeyBinding {
             modifiers: HotkeyModifiers::default(),
             key: Some(HotkeyKey {
+                native_mouse: None,
                 code: 105,
                 label: "F13".into(),
             }),

@@ -777,7 +777,6 @@ fn rows(ui: &Ui) -> Vec<Row> {
         rows.push(row(Feature::HoldThroughKeys, Some(&KEYBOARD)));
     }
     if caps.os == super::platform::Os::Macos {
-        rows.push(row(Feature::MouseShortcuts, Some(&MOUSE)));
         rows.push(row(Feature::CapsLockDictation, Some(&KEYBOARD)));
         rows.push(row(Feature::PauseBrowser, Some(&GLOBE)));
         // macOS's listener only, so Linux renders of macOS scenes leave it out.

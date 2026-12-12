@@ -87,25 +87,41 @@ pub(crate) fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
 
 fn write_with_mode(path: &Path, contents: &[u8], private: bool) -> io::Result<()> {
     let path = &symlink_target(path)?;
+    write_at(path, contents, private, false)
+}
+
+/// Replaces a private file. Unlike settings, private stores never follow a
+/// destination symlink, and their staging files are private from creation.
+#[cfg(target_os = "macos")]
+pub(crate) fn write_private_unlinked(path: &Path, contents: &[u8]) -> io::Result<()> {
+    if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+        return Err(io::Error::other("the private store is a symbolic link"));
+    }
+    write_at(path, contents, true, true)
+}
+
+fn write_at(path: &Path, contents: &[u8], private: bool, exclusive: bool) -> io::Result<()> {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let staging = staging_path(path);
-    let written = (|| {
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        if private {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        #[cfg(not(unix))]
-        let _ = private;
-        let mut file = options.open(&staging)?;
-        file.write_all(contents)?;
-        file.sync_all()
-    })();
+    let mut options = OpenOptions::new();
+    options
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .create_new(exclusive);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    let mut file = options.open(&staging)?;
+    let written = file.write_all(contents).and_then(|()| file.sync_all());
+    drop(file);
     if let Err(error) = written.and_then(|()| rename_atomic(&staging, path)) {
         let _ = fs::remove_file(&staging);
         return Err(error);

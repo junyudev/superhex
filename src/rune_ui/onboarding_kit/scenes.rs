@@ -48,6 +48,15 @@ pub(in crate::rune_ui) fn first_run(ui: &mut Ui, state: FirstRun, page: Page) {
 
 pub(in crate::rune_ui) fn mac_first_run(ui: &mut Ui, step: onboarding::MacStep, page: Page) {
     *ui = super::super::mac_fixture();
+    // These scenes follow the person who chose the recommended local model.
+    ui.found.picked = Some(1);
     onboarding::mac_fixture(ui, step);
     super::live::fixture(ui, page);
+}
+
+pub(in crate::rune_ui) fn cloud(ui: &mut Ui, found: bool) {
+    *ui = super::super::mac_fixture();
+    super::super::voice_buddy::fixture(ui, crate::dictation::backend::Setup::Missing, found);
+    onboarding::mac_fixture(ui, onboarding::MacStep::Setup);
+    super::live::fixture(ui, Page::Download);
 }

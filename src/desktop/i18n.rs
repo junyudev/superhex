@@ -75,6 +75,7 @@ mod transcript_edits;
 mod turkish;
 mod unified_capture;
 mod vocabulary_spellings;
+mod voice_buddy;
 mod voice_isolation;
 mod voice_remote;
 mod window_refresh;
@@ -371,6 +372,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         .chain(meeting_tags::TRANSLATIONS)
         .chain(meeting_retranscribe::TRANSLATIONS)
         .chain(rise_and_fall::TRANSLATIONS)
+        .chain(voice_buddy::TRANSLATIONS)
         .chain(voice_remote::TRANSLATIONS)
         .chain(window_refresh::TRANSLATIONS)
         .chain(horizon_typing::TRANSLATIONS)
@@ -719,6 +721,9 @@ mod tests {
         include_str!("../rune_ui/meetings/tags.rs"),
         include_str!("../rune_ui/models.rs"),
         include_str!("../rune_ui/found.rs"),
+        include_str!("../rune_ui/voice_buddy.rs"),
+        include_str!("../rune_ui/dictation_failed.rs"),
+        include_str!("../rune_ui/live_text.rs"),
         include_str!("../rune_ui/found_choice.rs"),
         include_str!("../rune_ui/model_details.rs"),
         include_str!("../rune_ui/model_import.rs"),

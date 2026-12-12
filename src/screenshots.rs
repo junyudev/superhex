@@ -822,6 +822,7 @@ mod tests {
     fn unified() -> Shortcuts {
         let six = HotkeyBinding {
             key: Some(crate::app_settings::HotkeyKey {
+                native_mouse: None,
                 code: 22,
                 label: "6".into(),
             }),

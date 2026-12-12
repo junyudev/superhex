@@ -20,6 +20,7 @@ Hex is a local, observable native-Rust voice appliance (`anomaly.hex`) for macOS
 
 ## Repo Map
 
+- **Dictation exception to Labs:** The owner explicitly chooses VoiceBuddy Cloud as the default macOS dictation backend. Dictation stays local until the person sets up or imports a usable configuration. Keep the local `transcription` choice independent. Mouse shortcuts have graduated on macOS. See [dictation](docs/dictation.md).
 - **Audio & dictation:** `src/{audio,dictation,suppression,recognition,paste,feedback}/`, `src/keyboard*.rs`, `src/continuation.rs`.
 - **Transcription & streams:** `src/{transcription,parakeet}/`, `src/apple_speech.*` ([`docs/streams.md`](docs/streams.md)).
 - **Meetings:** `src/meeting/`, `src/calendar*`, `src/microphone_activity/`, `src/apple_intelligence.*`.

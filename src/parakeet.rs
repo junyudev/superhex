@@ -1,4 +1,6 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+#[path = "dictation/jobs.rs"]
+mod jobs;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::Once;
@@ -20,7 +22,7 @@ use crate::history::History;
 use crate::history::HistoryKind;
 use crate::paste::{PasteMode, Paster};
 use crate::transcription::WarmTranscriber;
-use crate::transcription::engine::{PendingTranscript, TranscriptionEngine};
+use crate::transcription::engine::TranscriptionEngine;
 use crate::transcription::gguf_session::{OfflineGgufSession, output_truncated};
 use crate::transcription::models::{
     TranscriptionModelId, TranscriptionSelection, model_path, validate,
@@ -90,7 +92,8 @@ struct InferenceJob {
     job_id: DictationJobId,
     control: Arc<JobControl>,
     submitted_at: Instant,
-    transcript: PendingTranscript,
+    transcript: jobs::Transcript,
+    _busy: Option<DictationInference>,
     audio_ms: u64,
     prepare_ms: u128,
     target: TranscriptionTarget,
@@ -205,12 +208,18 @@ impl OutputJob {
 
 #[derive(Default)]
 struct JobControl {
+    remote_job: bool,
+    cancelled: AtomicBool,
+    remote: Mutex<Option<voice_buddy::Canceller>>,
     /// A printing stop's reply; dropping the job unanswered tells it the
     /// dictation was cancelled or failed.
     print: Mutex<Option<crate::control::PrintReply>>,
 }
 
 impl JobControl {
+    fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
     fn answer_print(&self, transcript: crate::control::PrintedTranscript) {
         if let Some(reply) = self
             .print
@@ -241,7 +250,7 @@ pub struct DictationWorker {
 #[derive(Default)]
 struct WorkerState {
     next_sequence: u64,
-    jobs: BTreeSet<DictationJobId>,
+    jobs: BTreeMap<DictationJobId, Arc<JobControl>>,
     pending_pastes: usize,
     /// Sequences whose [`OutputTicket`] dropped unsettled; drained by the
     /// output worker so [`OrderedOutputs`] never wedges even if the output
@@ -293,7 +302,10 @@ impl DictationWorker {
         };
         let engine = match engine {
             Ok(engine) => {
-                if !parked {
+                if !parked
+                    && crate::dictation::voice_buddy::current_backend()
+                        == crate::dictation::backend::DictationBackend::Local
+                {
                     let events = event_sender.clone();
                     let _ = engine.run(move |model| {
                         prioritize_inference_thread();
@@ -425,143 +437,6 @@ impl DictationWorker {
         self.submit(clip, target, context, Some(print), stop_phrase, None)
     }
 
-    fn submit(
-        &self,
-        mut clip: DictationClip,
-        target: TranscriptionTarget,
-        context: ContextSnapshot,
-        print: Option<crate::control::PrintReply>,
-        stop_phrase: Option<String>,
-        released_at: Option<Instant>,
-    ) -> Result<DictationJobId, &'static str> {
-        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
-        let job_id = DictationJobId(state.next_output_sequence()?);
-        // Labs › Return to app: only a paste returns to an app; a printing
-        // stop and the service never paste.
-        let return_to = matches!(
-            target,
-            TranscriptionTarget::Paste | TranscriptionTarget::RawPaste
-        )
-        .then(|| state.return_to.take())
-        .flatten();
-        let (Some(engine), Some(jobs), Some(output)) =
-            (&self.engine, &self.inference_jobs, &self.output_jobs)
-        else {
-            return Err("dictation worker is unavailable");
-        };
-        let control = Arc::new(JobControl {
-            print: Mutex::new(print),
-        });
-        let (_, selection) = crate::app_settings::transcription_selection();
-        let language = selection.language.clone();
-        let submitted_at = Instant::now();
-        let audio_ms = clip.duration_ms();
-        let send_gate = (matches!(target, TranscriptionTarget::Paste) && state.started_by_shortcut)
-            .then(|| {
-                let released_at = released_at.unwrap_or_else(Instant::now);
-                crate::dictation::yolo_mode::SendGate::open_at(released_at)
-            });
-        // Words on screen: keep the live stream when the model ignores
-        // vocabulary, when a biased stream (Parakeet) compiled the capture's
-        // exact screen terms at begin, or when a prompt model has none.
-        let screen_terms = context.screen_terms.clone();
-        let uses_terms = crate::dictation::vocabulary::uses_terms_for(selection.model);
-        let streams_terms = crate::dictation::vocabulary::streams_terms_for(selection.model);
-        let mut stream = clip
-            .take_stream()
-            .filter(|stream| stream.reusable_for(&screen_terms, uses_terms, streams_terms));
-        if let Some(stream) = &mut stream {
-            stream.set_punctuates_downstream(crate::dictation::cleanup::will_punctuate(
-                target.processes(),
-                &language,
-            ));
-        }
-        // Pause chunks decoded during the hold heard the terms the window
-        // read had found by then: they stand in for the clip's start when
-        // those are this capture's terms.
-        let pause_chunks = clip
-            .take_pause_chunks()
-            .filter(|chunks| chunks.reusable_for(&selection, &screen_terms, uses_terms));
-        let _capture = clip.take_capture_marker();
-        let samples = clip.into_transcription_samples();
-        // Labs › Keep recordings and the retained diagnostic WAV both need
-        // this audio after the engine takes it, so its one copy is made here,
-        // and only when one of them is on. Their own work (History's keep,
-        // the WAV encode and its file) runs once inference is dispatched:
-        // nothing a person waits on sits between the release and the model.
-        let keep_recording =
-            !matches!(target, TranscriptionTarget::Service) && crate::labs::keep_recordings();
-        let retain_audio = crate::dictation::diagnostics::enabled();
-        let copied = (keep_recording || retain_audio).then(|| samples.clone());
-        let prepare_ms = submitted_at.elapsed().as_millis();
-        let offline = Box::new(move |model: &mut WarmTranscriber, samples: Vec<f32>| {
-            let _busy = DictationInference::begin();
-            let transcriber = model
-                .activate(&selection)
-                .map_err(|error| error.to_string())?;
-            crate::dictation::vocabulary::for_capture(&screen_terms, || {
-                transcriber.transcribe_with_language(samples)
-            })
-            .map_err(|error| error.to_string())
-        });
-        let transcript = engine
-            .finish_with_chunks(stream, pause_chunks, samples, offline)
-            .map_err(|_| "dictation worker is unavailable")?;
-        let recording = match copied {
-            Some(audio) => {
-                if retain_audio {
-                    crate::dictation::diagnostics::persist_in_background(&audio);
-                }
-                keep_recording
-                    .then(|| crate::history::Recording::keep_owned(audio))
-                    .flatten()
-            }
-            None => None,
-        };
-        let ticket = OutputTicket::new(
-            job_id.0,
-            TicketKind::Dictation { job_id, target },
-            self.state.clone(),
-            output.clone(),
-            self.event_sender.clone(),
-        );
-        match jobs.try_send(InferenceJob {
-            ticket,
-            job_id,
-            control,
-            submitted_at,
-            transcript,
-            audio_ms,
-            prepare_ms,
-            target,
-            context,
-            return_to,
-            language,
-            recording,
-            send_gate,
-            stop_phrase,
-        }) {
-            Ok(()) => {
-                state.next_sequence += 1;
-                state.jobs.insert(job_id);
-                Ok(job_id)
-            }
-            Err(error) => {
-                let message = match error {
-                    TrySendError::Full(job) => {
-                        job.ticket.disarm();
-                        "dictation queue is full"
-                    }
-                    TrySendError::Disconnected(job) => {
-                        job.ticket.disarm();
-                        "dictation worker is unavailable"
-                    }
-                };
-                Err(message)
-            }
-        }
-    }
-
     /// The engine that streams hotkey captures while they are recorded.
     pub fn engine(&self) -> Option<Arc<TranscriptionEngine>> {
         self.engine.clone()
@@ -682,7 +557,19 @@ impl DictationWorker {
     }
 
     fn shutdown(&mut self) {
-        // Accepted jobs still finish: the inference worker drains its queue.
+        // Network work is cancelled before draining; local accepted jobs keep
+        // their existing drain behavior.
+        for control in self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .jobs
+            .values()
+        {
+            control.cancel_remote();
+        }
+        crate::dictation::voice_buddy::clear_failed();
+
         self.inference_jobs.take();
         join_worker(self.inference_worker.take(), "dictation inference");
         for worker in self.processor_workers.drain(..) {
@@ -908,7 +795,7 @@ fn run_inference_worker(
         let queue_ms = total_started.elapsed().as_millis();
         let inference_started = Instant::now();
         let audio_ms = job.audio_ms;
-        let result = job.transcript.wait().map(|transcribed| {
+        let result = job.transcript.wait(&job.control).map(|transcribed| {
             tracing::info!(
                 source = transcribed.source.label(),
                 finish_ms = transcribed.finish_ms,
@@ -930,11 +817,13 @@ fn run_inference_worker(
                 crate::dictation::modes::output::PreparedTranscript::StopPhraseOnly
                 | crate::dictation::modes::output::PreparedTranscript::Empty => String::new(),
             };
-            tracing::debug!(
-                raw_transcript = raw,
-                corrected_transcript = corrected,
-                "prepared local transcript"
-            );
+            if !job.control.remote_job {
+                tracing::debug!(
+                    raw_transcript = raw,
+                    corrected_transcript = corrected,
+                    "prepared local transcript"
+                );
+            }
             corrected
         });
         let timings = JobTimings {
@@ -1103,13 +992,18 @@ fn finish_output(
             target,
             result,
         } => {
-            let result = *result;
+            let result = if control.is_cancelled() {
+                Err("dictation was cancelled".into())
+            } else {
+                *result
+            };
             let processing = result
                 .as_ref()
                 .ok()
                 .and_then(|result| result.processing.clone());
             let result = result.and_then(|completed| {
                 output_history::deliver_completed(
+                    control.remote_job,
                     target,
                     completed,
                     paste,
@@ -1877,7 +1771,7 @@ mod tests {
             event_sender,
             state: Arc::new(Mutex::new(WorkerState {
                 next_sequence: 1,
-                jobs: BTreeSet::from([DictationJobId(0)]),
+                jobs: BTreeMap::from([(DictationJobId(0), Default::default())]),
                 pending_pastes: 0,
                 skipped: BTreeSet::new(),
                 return_to: None,

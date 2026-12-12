@@ -498,6 +498,7 @@ pub fn screenshot_hotkey() -> Option<RuntimeHotkey> {
 fn annotate_binding() -> HotkeyBinding {
     HotkeyBinding {
         key: Some(super::HotkeyKey {
+            native_mouse: None,
             code: 22,
             label: "6".into(),
         }),

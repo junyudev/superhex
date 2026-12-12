@@ -44,9 +44,6 @@ fn cli_refusal_message(refusal: ShortcutRefusal) -> String {
             "mouse1 (left click) needs a modifier, such as option+mouse1".into()
         }
         ShortcutRefusal::BareErase => "add a modifier".into(),
-        ShortcutRefusal::NeedsMouseShortcutsLab => {
-            "mouse buttons need Labs › Mouse shortcuts: hex labs on mouse-shortcuts".into()
-        }
         ShortcutRefusal::NeedsSectionKeyLab => {
             "section needs Labs › § key alone: hex labs on section-key".into()
         }
@@ -128,7 +125,15 @@ pub fn parse_hotkey(
                 if key.is_some() {
                     return Err("a shortcut has at most one key".into());
                 }
-                key = Some(key_named(part)?);
+                key = Some(if lower.starts_with("mouse") && part.contains('@') {
+                    if !cfg!(target_os = "macos") {
+                        return Err("native mouse buttons require macOS".into());
+                    }
+                    crate::app_settings::NativeMouseButton::parse(&lower)
+                        .ok_or("invalid native mouse button")?
+                } else {
+                    key_named(part)?
+                });
             }
         }
     }
@@ -186,7 +191,11 @@ pub fn format_hotkey(binding: &HotkeyBinding) -> String {
     .flatten()
     .collect();
     if let Some(key) = &binding.key {
-        parts.push(key.label.to_lowercase().replace(' ', ""));
+        let name = key.label.to_lowercase().replace(' ', "");
+        parts.push(match key.native_mouse {
+            Some(_) => format!("{name}@native"),
+            None => name,
+        });
     }
     parts.join("+")
 }

@@ -7,9 +7,9 @@ use std::sync::{Arc, OnceLock, RwLock};
 
 use color_eyre::eyre::{Result, eyre};
 #[cfg(target_os = "macos")]
-use objc2::MainThreadMarker;
+mod dock;
 #[cfg(target_os = "macos")]
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+pub use dock::{hide_application, set_dock_icon_visible};
 use serde::{Deserialize, Serialize};
 
 use crate::dictation::vocabulary::{VocabularyEntry, serialize_saved};
@@ -26,6 +26,7 @@ mod labs;
 mod meeting_folder;
 mod meetings;
 mod microphone_key;
+mod native_mouse;
 mod persistence;
 mod screenshots;
 #[cfg(target_os = "linux")]
@@ -52,6 +53,9 @@ pub use meeting_folder::default_meeting_output_folder;
 pub use meetings::*;
 #[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
 pub(crate) use microphone_key::{MicrophoneKey, MicrophoneKeyTap};
+pub use native_mouse::NativeMouseButton;
+#[cfg(target_os = "macos")]
+pub use native_mouse::native_mouse_bindings;
 #[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
 pub use screenshots::{
     ExportSize, MaxResolution, RECORD_MICROPHONE_DEFAULT, RECORD_MICROPHONE_NONE, RecordKind,
@@ -307,6 +311,11 @@ pub struct AppSettings {
     pub double_tap_lock: bool,
     pub double_tap_only: bool,
     pub shortcut_mode: crate::dictation::ShortcutMode,
+    /// Who turns dictation into text: VoiceBuddy Cloud by default on macOS, or the
+    /// model in `transcription`, which meetings and captures always use.
+    pub dictation_backend: crate::dictation::backend::DictationBackend,
+    #[serde(alias = "mouse_voice")]
+    pub voice_buddy: crate::dictation::backend::VoiceBuddyPreferences,
     pub dictation_hotkey: HotkeyBinding,
     /// Retired Voice Action shortcut, kept untouched in `settings.json`.
     #[serde(
@@ -403,10 +412,6 @@ pub struct AppSettings {
     /// Let other apps see the dictation shortcut's key presses too
     /// (Windows), so a push-to-talk key can drive both.
     pub share_dictation_shortcut: bool,
-    /// A mouse-button shortcut went back to its default because Labs ›
-    /// Mouse shortcuts is off; the window says so once, then clears it.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub mouse_shortcut_notice: bool,
     /// The interface language code; `None` follows the system language.
     pub ui_language: Option<String>,
     pub indicator_position: IndicatorPosition,
@@ -504,6 +509,8 @@ impl Default for AppSettings {
             double_tap_lock: DEFAULT_DOUBLE_TAP_LOCK,
             double_tap_only: false,
             shortcut_mode: crate::dictation::ShortcutMode::Hold,
+            dictation_backend: Default::default(),
+            voice_buddy: Default::default(),
             dictation_hotkey: HotkeyBinding::default(),
             retired_edit_hotkey: None,
             paste_last_hotkey: Some(HotkeyBinding::paste_last_default()),
@@ -541,7 +548,6 @@ impl Default for AppSettings {
             paste_with_shift: false,
             gnome_keyboard_shortcuts: false,
             share_dictation_shortcut: false,
-            mouse_shortcut_notice: false,
             ui_language: None,
             indicator_position: IndicatorPosition::default(),
             updates: UpdateSettings::default(),
@@ -636,6 +642,10 @@ impl AppSettings {
         crate::transcription::models::validate(&selection)?;
         let mut candidate = self.clone();
         candidate.remember_transcription(selection);
+        #[cfg(target_os = "macos")]
+        {
+            candidate.dictation_backend = crate::dictation::backend::DictationBackend::Local;
+        }
         *self = self.update(&candidate)?;
         Ok(())
     }
@@ -649,6 +659,10 @@ impl AppSettings {
         crate::transcription::models::validate(&selection)?;
         let mut candidate = self.clone();
         candidate.remember_transcription(selection);
+        #[cfg(target_os = "macos")]
+        {
+            candidate.dictation_backend = crate::dictation::backend::DictationBackend::Local;
+        }
         self.commit_with(candidate, save)
     }
 
@@ -880,6 +894,8 @@ impl AppSettings {
         crate::meeting::watcher::wake();
         crate::labs::apply(&self.labs);
         screenshots::apply_screenshots(self);
+        #[cfg(target_os = "macos")]
+        crate::dictation::voice_buddy::configure(self);
         #[cfg(hex_capture)]
         {
             *CAPTURE_SETTINGS
@@ -946,6 +962,8 @@ impl AppSettings {
             runtime: self.runtime_hotkeys(),
             settings: Some(Arc::new(self.clone())),
         };
+        #[cfg(target_os = "macos")]
+        native_mouse::apply(self);
         // An import that can't run stays saved; the listener runs the
         // default model until it is fixed.
         set_transcription_selection(&crate::transcription::custom_models::runnable(
@@ -1497,40 +1515,6 @@ pub fn dock_icon_visible(show_dock_icon: bool, status_item_available: bool) -> b
     show_dock_icon || !status_item_available
 }
 
-/// Shows or hides the Dock icon, and returns whether the activation policy
-/// actually changed. A call that leaves the policy as it was, or cannot
-/// change it, returns false: the window server has nothing new to apply.
-#[cfg(target_os = "macos")]
-pub fn set_dock_icon_visible(visible: bool) -> bool {
-    let Some(mtm) = MainThreadMarker::new() else {
-        tracing::warn!("Dock icon visibility must be changed on the main thread");
-        return false;
-    };
-    let application = NSApplication::sharedApplication(mtm);
-    let policy = if visible {
-        NSApplicationActivationPolicy::Regular
-    } else {
-        NSApplicationActivationPolicy::Accessory
-    };
-    if application.activationPolicy() == policy {
-        return false;
-    }
-    if !application.setActivationPolicy(policy) {
-        tracing::warn!(visible, "could not change Dock icon visibility");
-        return false;
-    }
-    true
-}
-
-#[cfg(target_os = "macos")]
-pub fn hide_application() {
-    let Some(marker) = MainThreadMarker::new() else {
-        tracing::warn!("cannot hide Hex outside the main thread");
-        return;
-    };
-    NSApplication::sharedApplication(marker).hide(None);
-}
-
 pub(crate) fn path() -> Result<PathBuf> {
     Ok(crate::app_paths::support_dir()?.join("settings.json"))
 }
@@ -1939,6 +1923,7 @@ mod tests {
         let key = |label: &str| HotkeyKey {
             code: u16::from(label.as_bytes()[0]),
             label: label.to_uppercase(),
+            native_mouse: None,
         };
         let record = HotkeyBinding {
             modifiers: HotkeyModifiers {
@@ -2018,6 +2003,7 @@ mod tests {
             key: Some(HotkeyKey {
                 code: 7,
                 label: "E".into(),
+                native_mouse: None,
             }),
         };
 
@@ -2044,31 +2030,6 @@ mod tests {
         // Any other chord stays saved.
         let (_, loaded) = load(replay.clone(), None);
         assert_eq!(loaded.screenshots.record_hotkey, Some(replay));
-
-        // macOS puts Annotate's mouse-button shortcut back on its default
-        // with Labs › Mouse shortcuts off, so a record shortcut saved on that
-        // default is cleared after the reset, not before it.
-        #[cfg(target_os = "macos")]
-        {
-            let mut settings = AppSettings::default();
-            settings.labs.mouse_shortcuts = false;
-            settings.capture.hotkey = HotkeyBinding {
-                modifiers: HotkeyModifiers::default(),
-                key: HotkeyKey::mouse(3),
-            };
-            settings.screenshots.record_hotkey = Some(HotkeyBinding::capture_default());
-            fs::write(&dir.path, serde_json::to_vec(&settings).unwrap()).unwrap();
-            assert!(
-                !settings.hotkey_in_use(
-                    HotkeySlot::ScreenshotRecord,
-                    &HotkeyBinding::capture_default()
-                ),
-                "the reset, not the saved shortcut, makes the two share a key"
-            );
-            let loaded = AppSettings::load_from(&dir.path).unwrap();
-            assert_eq!(loaded.capture.hotkey, HotkeyBinding::capture_default());
-            assert_eq!(loaded.screenshots.record_hotkey, None);
-        }
     }
 
     /// Labs › Transform typed text: its binding takes effect only on Linux
@@ -2184,6 +2145,20 @@ mod tests {
     }
 
     #[test]
+    fn legacy_mouse_voice_settings_save_under_the_voice_buddy_names() {
+        let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
+        saved.as_object_mut().unwrap().remove("voice_buddy");
+        saved["dictation_backend"] = "mouse_voice".into();
+        saved["mouse_voice"] = serde_json::json!({"polish": false, "traditional": true});
+        let settings: AppSettings = serde_json::from_value(saved).unwrap();
+        let updated = serde_json::to_value(settings).unwrap();
+        assert_eq!(updated["dictation_backend"], "voice_buddy");
+        assert_eq!(updated["voice_buddy"]["polish"], false);
+        assert_eq!(updated["voice_buddy"]["traditional"], true);
+        assert!(updated.get("mouse_voice").is_none());
+    }
+
+    #[test]
     fn mouse_names_have_one_portable_representation() {
         for number in 1..=32 {
             let label = format!("Mouse {number}");
@@ -2225,12 +2200,10 @@ mod tests {
         let loaded = AppSettings::load_from(&dir.path).unwrap();
         assert_eq!(loaded.dictation_hotkey, HotkeyBinding::default());
 
-        let mut settings = AppSettings {
+        let settings = AppSettings {
             dictation_hotkey: back_button.clone(),
             ..AppSettings::default()
         };
-        // macOS keeps a mouse shortcut only with Labs › Mouse shortcuts on.
-        settings.labs.mouse_shortcuts = true;
         fs::write(&dir.path, serde_json::to_vec(&settings).unwrap()).unwrap();
         let loaded = AppSettings::load_from(&dir.path).unwrap();
         assert_eq!(loaded.dictation_hotkey, back_button);
@@ -2247,23 +2220,33 @@ mod tests {
     }
 
     #[test]
-    fn mouse_shortcuts_go_back_to_their_default_while_their_labs_toggle_is_off() {
-        let mouse = HotkeyBinding {
-            modifiers: HotkeyModifiers::default(),
-            key: HotkeyKey::mouse(3),
-        };
-        let mut settings = AppSettings {
-            dictation_hotkey: mouse.clone(),
-            ..Default::default()
-        };
-        settings.labs.mouse_shortcuts = true;
-        settings.repair_mouse_shortcuts();
-        assert_eq!(settings.dictation_hotkey, mouse);
-        assert!(!settings.mouse_shortcut_notice);
-        settings.labs.mouse_shortcuts = false;
-        settings.repair_mouse_shortcuts();
-        assert_eq!(settings.dictation_hotkey, HotkeyBinding::default());
-        assert!(settings.mouse_shortcut_notice);
+    fn graduated_mouse_shortcuts_survive_old_labs_settings() {
+        let dir = TestSettingsDir::new("graduated-mouse-shortcut");
+        let native = NativeMouseButton { usage: 5 };
+        for (on, key) in [false, true]
+            .into_iter()
+            .flat_map(|on| [HotkeyKey::mouse(3), native.key()].map(move |key| (on, key)))
+        {
+            let mouse = HotkeyBinding {
+                modifiers: HotkeyModifiers::default(),
+                key,
+            };
+            let mut value = serde_json::to_value(AppSettings {
+                dictation_hotkey: mouse.clone(),
+                ..Default::default()
+            })
+            .unwrap();
+            value["labs"]["mouse_shortcuts"] = on.into();
+            value["mouse_shortcut_notice"] = true.into();
+            fs::write(&dir.path, serde_json::to_vec(&value).unwrap()).unwrap();
+            let loaded = AppSettings::load_from(&dir.path).unwrap();
+            assert_eq!(loaded.dictation_hotkey, mouse);
+            assert!(
+                serde_json::to_value(loaded).unwrap()["labs"]
+                    .get("mouse_shortcuts")
+                    .is_none()
+            );
+        }
     }
 
     #[test]
@@ -2401,6 +2384,7 @@ mod tests {
         let chord = HotkeyBinding {
             modifiers: HotkeyModifiers::control_option(),
             key: Some(HotkeyKey {
+                native_mouse: None,
                 code: 46,
                 label: "M".into(),
             }),
@@ -3023,6 +3007,11 @@ mod tests {
             .save_transcription_with(candidate.clone(), |_| Ok(()))
             .unwrap();
         assert_eq!(settings.transcription, candidate);
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            settings.dictation_backend,
+            crate::dictation::backend::DictationBackend::Local
+        );
         assert_eq!(
             settings.dictation_processing.default_mode.name,
             "Unsaved mode"
@@ -3154,6 +3143,7 @@ mod tests {
                 function: true,
             },
             key: Some(HotkeyKey {
+                native_mouse: None,
                 code: 49,
                 label: "Space".into(),
             }),
@@ -3190,6 +3180,7 @@ mod tests {
                     ..Default::default()
                 },
                 key: Some(HotkeyKey {
+                    native_mouse: None,
                     code: 0,
                     label: "A".into(),
                 }),
@@ -3244,6 +3235,7 @@ mod tests {
                 ..Default::default()
             },
             key: Some(HotkeyKey {
+                native_mouse: None,
                 code: 0,
                 label: "A".into(),
             }),
@@ -3368,6 +3360,7 @@ mod tests {
             raw_dictation_hotkey: Some(HotkeyBinding {
                 modifiers: HotkeyModifiers::option(),
                 key: Some(HotkeyKey {
+                    native_mouse: None,
                     code: 96,
                     label: "F5".into(),
                 }),
@@ -3451,6 +3444,7 @@ mod tests {
                 ..Default::default()
             },
             key: Some(HotkeyKey {
+                native_mouse: None,
                 code: 0,
                 label: "A".into(),
             }),

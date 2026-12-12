@@ -86,6 +86,8 @@ pub(crate) struct Live {
     pub(crate) paste: Option<PasteAccess>,
     /// The model step: the models found on this computer, while it shows.
     pub(crate) models: Vec<ChoiceRow>,
+    /// Only local speech may promise that audio stays on this computer.
+    pub(super) cloud: bool,
     /// Where the model step stands.
     pub(crate) model_step: ModelStep,
     /// The scan for models on this computer hasn't answered yet.
@@ -105,7 +107,7 @@ pub(crate) struct Live {
     _live_words: crate::dictation::live_text::Demand,
 }
 
-/// The model step, shown only when the scan found a compatible model.
+/// The model step, shown for Cloud or compatible models found on disk.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum ModelStep {
     /// Nothing found (or not looked yet): the download page as always.
@@ -357,7 +359,7 @@ pub(in crate::rune_ui) fn open(ui: &mut Ui) {
     };
     // Replaces the previous run's label; an English-only run clears it.
     set_other_label(other.map(|other| transcription_models::language_name(&other.language)));
-    let had_model = installed(ui, &choice);
+    let had_model = installed(ui, &choice) || super::super::voice_buddy::in_effect(ui);
     let status = ui.platform.setup_status(had_model);
     let mic_granted = status.microphone == crate::desktop::onboarding::PermissionState::Ready;
     let granted = granted(status, ui.platform.paste);
@@ -394,6 +396,7 @@ pub(in crate::rune_ui) fn open(ui: &mut Ui) {
         relaunch_failed: false,
         paste: ui.platform.paste,
         models: Vec::new(),
+        cloud: super::super::voice_buddy::in_effect(ui),
         model_step: ModelStep::None,
         scanning: false,
         practice: Practice::Waiting,
@@ -471,6 +474,17 @@ pub(in crate::rune_ui) fn fixture_resume(ui: &mut Ui, page: Page) {
     // One poll fills in what the tour reports.
     let mut tx = Tx::default();
     poll(ui, &mut tx);
+    if page != Page::Download
+        && ui.platform.caps.voice_buddy
+        && ui.found.picked.is_some()
+        && ui
+            .first_run
+            .as_ref()
+            .and_then(|s| s.live.as_ref())
+            .is_some_and(|live| live.model_step == ModelStep::Choosing)
+    {
+        continue_model(ui);
+    }
     let Some(s) = ui.first_run.as_mut() else {
         return;
     };
@@ -540,8 +554,15 @@ pub(in crate::rune_ui) fn poll(ui: &mut Ui, tx: &mut Tx) -> bool {
     } else {
         Vec::new()
     };
+    let cloud = super::super::voice_buddy::in_effect(ui)
+        || models.iter().any(|model| model.service && model.selected);
     let started = found_choice::started(ui, tour_model);
     let scanning = ui.found.scanning();
+    // A cancelled file dialog or a refused file asks again.
+    let stalled = found_choice::voice_buddy_pick_stalled(ui);
+    if stalled {
+        ui.found.picked = None;
+    }
     let caps = ui.settings.dictation_hotkey.keycaps();
     let toggle = ui.settings.shortcut_mode == crate::dictation::ShortcutMode::Toggle;
     let release_microphone = ui.settings.release_microphone_while_idle;
@@ -592,8 +613,8 @@ pub(in crate::rune_ui) fn poll(ui: &mut Ui, tx: &mut Tx) -> bool {
     let checked = match checked {
         Some(checked) => checked,
         None => {
-            let installed = installed(ui, &choice);
-            let ready = ready(ui, &choice);
+            let installed = installed(ui, &choice) || super::super::voice_buddy::in_effect(ui);
+            let ready = ready(ui, &choice) || super::super::voice_buddy::in_effect(ui);
             Checked {
                 at: now,
                 installed,
@@ -666,6 +687,7 @@ pub(in crate::rune_ui) fn poll(ui: &mut Ui, tx: &mut Tx) -> bool {
 
     // The model step: shown on the download page once the scan found
     // something, and held there until Continue and the pick is under way.
+    live.cloud = cloud;
     live.models = models;
     live.scanning = scanning;
     let downloading_page = matches!(s.beat.step(), Step::Pick | Step::Started);
@@ -673,7 +695,7 @@ pub(in crate::rune_ui) fn poll(ui: &mut Ui, tx: &mut Tx) -> bool {
         offered,
         downloading_page,
         started,
-        tour_model == ItemStatus::Failed,
+        stalled || tour_model == ItemStatus::Failed,
     );
     if live.model_step.is_chosen() && downloading_page {
         // A model already on this computer needs no download pill, even
@@ -800,7 +822,9 @@ pub(in crate::rune_ui) fn continue_without_model(ui: &mut Ui) {
 pub(super) fn finish(ui: &mut Ui) {
     let ready = ui
         .platform
-        .setup_status(ui.picker.selected_ready(&ui.settings))
+        .setup_status(
+            ui.picker.selected_ready(&ui.settings) || super::super::voice_buddy::in_effect(ui),
+        )
         .ready();
     onboarding::close(ui, ready);
 }

@@ -139,6 +139,7 @@ pub(super) fn process_dictation_job(
             crate::dictation::processor::Processed::unchanged(&raw_text)
         };
         let input = DeliveryInput {
+            model: crate::history::dictation_model(),
             target,
             raw_text,
             text: processed.text,

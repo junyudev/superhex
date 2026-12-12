@@ -1176,9 +1176,8 @@ impl Owner {
                     }
                 ) && self.capture.is_intentional()
                     && !crate::dictation::screen_vocabulary::awaiting_read()
-                    && let Some(engine) = &self.engine
                 {
-                    self.capture.begin_stream(engine);
+                    self.capture.begin_dictation_stream(self.engine.as_deref());
                 }
                 if self.first_audio.arrived(&samples, Instant::now())
                     && matches!(self.slot, CaptureSlot::Recording { .. })

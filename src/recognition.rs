@@ -33,6 +33,10 @@ mod hotkeys;
 mod output;
 #[cfg(hex_capture)]
 mod paste_picker;
+mod programmatic;
+use programmatic::{
+    cancel_programmatic_capture, log_programmatic_ended, programmatic_microphone_lost,
+};
 mod stop_phrase;
 
 use capture_actions::{control_dictation, handle_hotkey_action, paste_last};
@@ -255,6 +259,7 @@ pub fn listen(
         crate::capture_host::CaptureHost::start(dictation_worker.engine(), &capture_environment);
     #[cfg(hex_capture)]
     let mut capture_shortcut = crate::capture_host::CaptureShortcut::default();
+    let mut backend = crate::dictation::voice_buddy::current_backend();
     let (mut transcription_revision, _) = crate::app_settings::transcription_selection();
     let mut personal_host_enabled = crate::personal_commands::host_needed(
         crate::app_settings::custom_transformations_selected(),
@@ -770,7 +775,22 @@ pub fn listen(
             microphone_revision = next_microphone_revision;
         }
         let (next_revision, selection) = crate::app_settings::transcription_selection();
-        if next_revision != transcription_revision && dictation_worker.reload(selection).is_ok() {
+        if !input.is_recording()
+            && !hotkeys.any_recording()
+            && programmatic.is_none()
+            && let Some(job_id) =
+                dictation_worker.retry_failed(|| context.finish(&mut events).unwrap_or_default())
+        {
+            indicator.send(DictationIndicatorEvent::Queued {
+                job_id: job_id.value(),
+            });
+        }
+        let next_backend = crate::dictation::voice_buddy::current_backend();
+        if next_backend != crate::dictation::backend::DictationBackend::Local
+            || ((next_revision != transcription_revision || next_backend != backend)
+                && dictation_worker.reload(selection).is_ok())
+        {
+            backend = next_backend;
             transcription_revision = next_revision;
         }
         let hotkey_capture_suspended = crate::shortcut_pause::tick() || input.is_recovering();
@@ -1309,93 +1329,6 @@ pub fn listen(
     })?;
     events.flush()?;
     indicator.send(DictationIndicatorEvent::Discarded);
-    Ok(())
-}
-
-fn log_programmatic_ended(active: Option<ProgrammaticDictation>, outcome: &str) {
-    if let Some(active) = active {
-        tracing::warn!(
-            dictation_id = active.id,
-            source = active.source,
-            outcome,
-            "programmatic dictation ended"
-        );
-    }
-}
-
-/// Ends a programmatic capture the microphone cut short. The audio delivered
-/// before the loss waits for the owner's `/finish`; without any, `/finish`
-/// answers `microphone-lost`.
-fn programmatic_microphone_lost(
-    active: Option<ProgrammaticDictation>,
-    kept: Option<DictationClip>,
-    outcome: &str,
-    lost: &mut Option<LostProgrammaticDictation>,
-    completions: &mut VecDeque<Completion>,
-) {
-    let Some(active) = active else {
-        return;
-    };
-    let Some(mut clip) = kept else {
-        remember_completion(
-            completions,
-            Completion {
-                id: active.id,
-                owner_token: active.owner_token.clone(),
-                outcome: TerminalOutcome::Finished(Err(MICROPHONE_LOST.into())),
-            },
-        );
-        log_programmatic_ended(Some(active), outcome);
-        return;
-    };
-    // A held clip must not defer background work until the owner finishes.
-    drop(clip.take_capture_marker());
-    tracing::warn!(
-        dictation_id = active.id,
-        source = active.source,
-        outcome,
-        duration_ms = clip.duration_ms(),
-        "programmatic dictation kept its audio after a microphone loss"
-    );
-    let previous = lost.replace(LostProgrammaticDictation {
-        id: active.id,
-        owner_token: active.owner_token,
-        source: active.source,
-        lease_deadline: active.lease_deadline,
-        clip,
-    });
-    if let Some(previous) = previous {
-        tracing::warn!(
-            dictation_id = previous.id,
-            source = previous.source,
-            outcome = "superseded",
-            "programmatic dictation ended"
-        );
-        remember_completion(
-            completions,
-            Completion {
-                id: previous.id,
-                owner_token: previous.owner_token,
-                outcome: TerminalOutcome::Finished(Err(MICROPHONE_LOST.into())),
-            },
-        );
-    }
-}
-
-fn cancel_programmatic_capture(
-    active: ProgrammaticDictation,
-    input: &DictationAudio,
-    completions: &mut VecDeque<Completion>,
-) -> Result<()> {
-    input.cancel()?;
-    remember_completion(
-        completions,
-        Completion {
-            id: active.id,
-            owner_token: active.owner_token,
-            outcome: TerminalOutcome::Cancelled,
-        },
-    );
     Ok(())
 }
 

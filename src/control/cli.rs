@@ -9,6 +9,7 @@
 use std::io::Write;
 pub(crate) mod annotate_read;
 mod completions;
+mod dictation;
 mod embedded;
 mod human;
 mod launch;
@@ -69,13 +70,14 @@ pub enum ControlCli {
         #[command(flatten)]
         output: Output,
     },
-    /// Start, stop, toggle, or cancel a dictation, as the shortcut would.
+    /// Start, stop, toggle, cancel or retry a dictation.
     ///
     /// `start` locks the recording: `stop` or the shortcut finishes it,
-    /// `cancel` discards it. Repeating a command changes nothing.
+    /// `cancel` discards it. On macOS, `retry` tries the newest held
+    /// VoiceBuddy Cloud dictation again at the current focus.
     Dictation {
         #[arg(value_enum)]
-        action: CaptureAction,
+        action: dictation::Action,
         /// With `start` (macOS) or `stop`: answer with the transcript
         /// instead of pasting it. A printing start waits for its recording to
         /// end. Exits 4, printing nothing, when no speech was heard.
@@ -469,21 +471,7 @@ pub fn run(command: ControlCli, top_level: impl FnOnce() -> clap::Command) -> u8
             raw,
             mic,
             output,
-        } => {
-            if let Err(error) = super::check_flags(action, print, raw, mic.is_some()) {
-                eprintln!("hex: {}", error.message);
-                return 2;
-            }
-            send(
-                ControlCommand::Dictation {
-                    action,
-                    print,
-                    raw,
-                    mic,
-                },
-                output,
-            )
-        }
+        } => dictation::run(action, print, raw, mic, output),
         ControlCli::PasteLast { output } => send(ControlCommand::PasteLast, output),
         ControlCli::TypedText { output } => send(ControlCommand::TypedText, output),
         ControlCli::Transcribe {
@@ -1510,7 +1498,12 @@ mod tests {
         let mut json = serde_json::to_value(&report).unwrap();
         assert_eq!(json["labs"], serde_json::json!(["live-text"]));
         json.as_object_mut().unwrap().remove("labs");
+        json.as_object_mut().unwrap().remove("dictation");
         let older: StatusReport = serde_json::from_value(json).unwrap();
         assert!(older.labs.is_empty());
+        assert_eq!(
+            older.dictation.backend,
+            crate::dictation::backend::DictationBackend::Local
+        );
     }
 }

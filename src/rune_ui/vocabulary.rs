@@ -260,6 +260,12 @@ pub(super) fn summary(ui: &Ui) -> String {
 /// prompt), unless its "sounds like" spellings are corrected after each run
 /// anyway (Labs › Misheard as for every model).
 pub(super) fn unused_note(ui: &Ui) -> Option<String> {
+    if super::voice_buddy::in_effect(ui) {
+        return Some(tr_fill(
+            "{} doesn't use these terms. Rewriting and search still do.",
+            tr("VoiceBuddy Cloud"),
+        ));
+    }
     let model = crate::transcription::models::definition(ui.settings.transcription.model);
     (!model.uses_vocabulary() && !spellings_corrected(ui)).then(|| {
         tr_fill(

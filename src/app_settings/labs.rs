@@ -119,8 +119,6 @@ pub struct LabsSettings {
     /// The mode's OpenCode rewrite reads the text around the cursor as
     /// context (macOS); password fields are never read.
     pub cursor_context: bool,
-    /// Mouse buttons may be recorded as shortcuts (macOS, issue 209).
-    pub mouse_shortcuts: bool,
     /// `cancel_hotkey` discards a recording in every trigger mode, not only
     /// in Toggle: a held Hold capture and a double-tap lock take it too
     /// (every OS; Labs › Cancel in any mode).
@@ -654,7 +652,6 @@ impl Default for LabsSettings {
             live_typing: false,
             compositor_shortcuts: false,
             cursor_context: false,
-            mouse_shortcuts: false,
             cancel_any_mode: false,
             unload_idle: false,
             unload_idle_minutes: 15,

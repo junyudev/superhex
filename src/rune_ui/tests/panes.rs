@@ -561,7 +561,6 @@ fn contributed_options_are_labs_toggles_off_by_default() {
     let mut rt = runtime("mac-settings", true, (980.0, 4000.0));
     open_labs(&mut rt);
     for row in [
-        "lab-mouse-shortcuts",
         "lab-pause-browser",
         "lab-keep-on-clipboard",
         "lab-signature",
@@ -601,9 +600,6 @@ fn contributed_options_are_labs_toggles_off_by_default() {
     tap_lab(&mut rt, "lab-skip-short-rewrites");
     assert!(rt.state.settings.labs.skip_short_rewrites);
     assert!(rt.find("lab-share-shortcut").is_none(), "Windows only");
-    assert!(!rt.state.settings.labs.mouse_shortcuts);
-    tap_lab(&mut rt, "lab-mouse-shortcuts");
-    assert!(rt.state.settings.labs.mouse_shortcuts);
     assert!(!rt.state.settings.labs.keep_on_clipboard);
     tap_lab(&mut rt, "lab-keep-on-clipboard");
     assert!(rt.state.settings.labs.keep_on_clipboard);
@@ -629,7 +625,6 @@ fn contributed_options_are_labs_toggles_off_by_default() {
     open_advanced(&mut rt, Pane::General);
     assert!(rt.find("share-dictation-shortcut").is_none());
     open_labs(&mut rt);
-    assert!(rt.find("lab-mouse-shortcuts").is_none(), "macOS only");
     assert!(rt.find("lab-keep-on-clipboard").is_some(), "every OS");
     assert!(rt.find("lab-signature").is_some(), "every OS");
     assert!(rt.find("lab-copy-only").is_some(), "macOS and Windows");
@@ -918,6 +913,7 @@ fn the_cancel_shortcut_shows_in_hold_while_cancel_any_mode_is_on() {
     rt.state.settings.cancel_hotkey = HotkeyBinding {
         modifiers: Default::default(),
         key: Some(HotkeyKey {
+            native_mouse: None,
             code: 105,
             label: "F13".into(),
         }),
@@ -3625,7 +3621,7 @@ fn the_labs_store_filters_by_tab_chip_and_search() {
     );
     tap(&mut rt, "chip-shortcuts");
     assert!(rt.find("featured").is_none());
-    assert!(rt.find("lab-card-mouse-shortcuts").is_some());
+    assert!(rt.find("lab-card-microphone-key").is_some());
     assert!(rt.find("lab-card-live-text").is_none());
     tap(&mut rt, "chip-all");
     rt.update(|ui, _| ui.lab_store.search = rune::TextEdit::new("no such words".to_string()));
@@ -3642,7 +3638,7 @@ fn the_labs_search_clear_button_empties_the_field_and_brings_every_card_back() {
     settle(&mut rt);
     assert!(rt.find("lab-card-live-text").is_some());
     assert!(
-        rt.find("lab-card-mouse-shortcuts").is_none(),
+        rt.find("lab-card-microphone-key").is_none(),
         "the search filters"
     );
     tap(&mut rt, "labs-search/action");
@@ -3651,7 +3647,7 @@ fn the_labs_search_clear_button_empties_the_field_and_brings_every_card_back() {
         "the clear button empties the field"
     );
     assert!(
-        rt.find("lab-card-mouse-shortcuts").is_some(),
+        rt.find("lab-card-microphone-key").is_some(),
         "and the filtered-out cards come back"
     );
 }
@@ -3965,11 +3961,7 @@ fn labs_groups_follow_each_os() {
             .collect()
     };
     let cases: [(&str, &[&str], &[&str]); 3] = [
-        (
-            "windows-labs",
-            &["terminal-paste"],
-            &["mouse-shortcuts", "microphone-key"],
-        ),
+        ("windows-labs", &["terminal-paste"], &["microphone-key"]),
         (
             "linux-labs",
             &["section-key"],
@@ -3977,7 +3969,7 @@ fn labs_groups_follow_each_os() {
         ),
         (
             "mac-labs",
-            &["section-key", "mouse-shortcuts", "microphone-key"],
+            &["section-key", "microphone-key"],
             &["terminal-paste"],
         ),
     ];

@@ -40,6 +40,7 @@ hex
 │   ├── stop --print               print the transcript instead of pasting it (below)
 │   ├── start|toggle --raw         paste the transcript as heard, skipping the Output steps
 │   └── start|toggle --mic <name>  Labs (macOS): record this dictation from that microphone (below)
+├── dictation retry                macOS: retry the newest held service failure
 ├── paste-last                     paste the last dictation (Option-Shift-V); refused while recording
 ├── typed-text                     Labs › Transform typed text (Linux): replace the focused field's text
 ├── transcribe <file> [--model <id>] [--language L]  print an audio or video file's transcript
@@ -608,6 +609,7 @@ Requests are flat objects tagged by `command` (kebab-case):
 
 ```ts
 status | quit {force} | restart {force}
+dictation-retry                                  macOS; newest held service failure
 dictation {action, print?, raw?}                 action: start | stop | toggle | cancel;
                                                  print (start and stop) answers `transcript`
 paste-last
@@ -680,6 +682,7 @@ recording", "The window isn't open"). Setting `kind` is one of `bool`,
             "backend": {"kind": "vulkan", "device": "AMD Radeon RX 9060 XT",
                         "crash_fallback": false},
             "fallback": null},
+  "dictation": {"backend": "voice_buddy", "voice_buddy_setup": "ready"},
   "features": {"meetings": true, "release_microphone_while_idle": false,
                "history_retention": "week"},
   "permissions": {"ready": true, "microphone": "ready", "accessibility": "ready",
@@ -720,6 +723,26 @@ permissions.*       ready | needs-request | needs-settings | needs-restart
 window.pane         settings | modes | history | meetings | …
 update              current | checking | available | unavailable
 ```
+
+`dictation.backend` reports the backend in effect (`local` or `voice_buddy`),
+not just the saved choice. `dictation.voice_buddy_setup` is `missing`, `ready`,
+`broken`, or `unsupported` off macOS; it exposes no credentials. `model` still
+reports the independent local selection. With usable VoiceBuddy Cloud selected,
+`permissions.transcription_model` means the speech step is ready even without a
+local model. These fields and `dictation-retry` are additive within control
+version 6. Older status replies deserialize with Local/unsupported defaults.
+
+On macOS, `dictation retry` submits the newest held VoiceBuddy Cloud failure
+for [recovery](dictation.md#recover-a-dictation) at the current focus. It
+takes no `--raw`, `--print` or `--mic` flag and reports unchanged if no clip is
+held. Other platforms answer `unsupported`.
+
+The settings keys `dictation_backend` (`voice_buddy` or `local`) and
+`voice_buddy.polish`, `.traditional`, `.paragraph`, `.reduce_redundancy` control
+macOS dictation. Choosing VoiceBuddy Cloud registers, imports and scans nothing: the
+window's Set up, Use it, or Choose file… does that, and until setup succeeds
+Hex uses Local. `model use` and choosing a local model select Local.
+Meetings, Annotate, host audio, benchmarks and retranscription remain local.
 
 `memory_footprint_bytes` is the physical footprint Activity Monitor shows.
 `permissions.transcription_model` is about the model Hex runs, the fallback
@@ -836,7 +859,11 @@ support this lab.
 - Shortcuts take text such as `option`, `right-command`, `option+shift+v`,
   `control+space`, `fn`, `f5`, or `left-option+right-option` (both Options
   held together). `left-` and `right-` apply to shortcuts without a key. On macOS, Windows and X11, `mouse4` and `option+mouse4`
-  also work (Mouse 1/2/3 are left/right/middle). Key names resolve on the active keyboard
+  also work (Mouse 1/2/3 are left/right/middle). macOS mouse shortcuts are
+  always available; `labs.mouse_shortcuts` is retired. A button read from the
+  mouse's own reports is `mouse5@native`, with optional modifiers, on any
+  mouse; the older `mouse5@<vendor>:<product>` still reads as the same button.
+  Key names resolve on the active keyboard
   layout, the OS's rules for Settings' recorder apply, and a binding another
   Hex shortcut uses is refused with `shortcut-in-use`. `double_tap_only`
   needs a key chord, as in Settings.

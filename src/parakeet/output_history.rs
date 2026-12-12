@@ -10,6 +10,7 @@ use crate::dictation::modes::output::{
 /// Delivers a finished dictation. A YOLO send leaves its Return in
 /// `pending` for the output worker to press once its window ends.
 pub(super) fn deliver_completed(
+    remote: bool,
     target: TranscriptionTarget,
     completed: CompletedTranscript,
     paste: &mut impl FnMut(&str, PasteMode) -> Result<String>,
@@ -21,6 +22,11 @@ pub(super) fn deliver_completed(
     let timings = completed.timings;
     let return_to = completed.return_to;
     let input = DeliveryInput {
+        model: if remote {
+            Some("VoiceBuddy Cloud".into())
+        } else {
+            crate::history::dictation_model()
+        },
         target,
         raw_text: completed.raw,
         text: completed.text,
@@ -167,6 +173,7 @@ pub(super) fn record_history(
     completed: &mut CompletedTranscript,
 ) -> Option<u64> {
     let mut input = DeliveryInput {
+        model: crate::history::dictation_model(),
         target,
         raw_text: completed.raw.clone(),
         text: completed.text.clone(),

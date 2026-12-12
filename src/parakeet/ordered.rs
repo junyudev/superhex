@@ -182,7 +182,10 @@ mod tests {
     fn dropping_a_ticket_skips_its_sequence_and_unblocks_later_jobs() {
         let state = Arc::new(Mutex::new(WorkerState {
             next_sequence: 2,
-            jobs: BTreeSet::from([DictationJobId(0), DictationJobId(1)]),
+            jobs: BTreeMap::from([
+                (DictationJobId(0), Default::default()),
+                (DictationJobId(1), Default::default()),
+            ]),
             pending_pastes: 0,
             skipped: BTreeSet::new(),
             return_to: None,
@@ -228,7 +231,7 @@ mod tests {
         drop(ticket0);
 
         // Admission slot was freed and failure event emitted.
-        assert!(!state.lock().unwrap().jobs.contains(&DictationJobId(0)));
+        assert!(!state.lock().unwrap().jobs.contains_key(&DictationJobId(0)));
         assert!(state.lock().unwrap().skipped.contains(&0));
         assert!(matches!(
             event_rx.try_recv().unwrap(),
@@ -260,7 +263,7 @@ mod tests {
     fn dropping_a_ticket_never_deadlocks_when_the_output_channel_is_full() {
         let state = Arc::new(Mutex::new(WorkerState {
             next_sequence: 2,
-            jobs: BTreeSet::from([DictationJobId(0)]),
+            jobs: BTreeMap::from([(DictationJobId(0), Default::default())]),
             pending_pastes: 1,
             skipped: BTreeSet::new(),
             return_to: None,

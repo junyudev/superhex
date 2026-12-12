@@ -27,7 +27,6 @@ impl Feature {
             Self::KeyboardModelSwitching => {
                 "Changing the keyboard language switches to the speech model you picked for it"
             }
-            Self::MouseShortcuts => "Use a mouse button, such as a side button, as a shortcut",
             Self::CancelAnyMode => {
                 "Cancel discards a dictation in every trigger mode (cancel_hotkey), including a double-tap lock, not only in Toggle"
             }

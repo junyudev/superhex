@@ -604,7 +604,7 @@ mod tests {
                     settle(&mut rt);
                     assert_eq!(rt.state.lab_store.search.text, "live text");
                     assert!(rt.find("lab-card-live-text").is_some());
-                    assert!(rt.find("lab-card-mouse-shortcuts").is_none());
+                    assert!(rt.find("lab-card-microphone-key").is_none());
                     let button = rt
                         .elements()
                         .into_iter()
@@ -627,16 +627,16 @@ mod tests {
                         rt.state.lab_store.search.text.is_empty(),
                         "clear at y={y}, dark={dark}, link={from_link}"
                     );
-                    assert!(rt.find("lab-card-mouse-shortcuts").is_some());
+                    assert!(rt.find("lab-card-microphone-key").is_some());
                     assert!(rt.state.lab_store.search.focused);
                     rt.key(KeyEvent {
-                        key: Key::Text("mouse".into()),
+                        key: Key::Text("microphone".into()),
                         mods: Mods::default(),
                     });
                     settle(&mut rt);
-                    assert_eq!(rt.state.lab_store.search.text, "mouse");
+                    assert_eq!(rt.state.lab_store.search.text, "microphone");
                     assert!(rt.find("lab-card-live-text").is_none());
-                    assert!(rt.find("lab-card-mouse-shortcuts").is_some());
+                    assert!(rt.find("lab-card-microphone-key").is_some());
                 }
             }
         }

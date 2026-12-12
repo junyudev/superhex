@@ -102,8 +102,16 @@ pub(super) fn entries(ui: &Ui) -> Vec<Entry> {
         tr("Clean up what I say"),
         tr("Removes ums and repeats, and writes numbers, emails, and links as text"),
     );
-    add(g, "transcription-language", false, tr("Language"), "");
-    if super::general::chinese::shown(ui) {
+    let cloud = voice_buddy::chosen(ui);
+    if caps.voice_buddy {
+        add(g, "speech", false, tr("Speech"), tr("Local model"));
+    }
+    if cloud {
+        add(g, "voice-buddy", false, tr("VoiceBuddy Cloud"), "");
+    } else {
+        add(g, "transcription-language", false, tr("Language"), "");
+    }
+    if !cloud && super::general::chinese::shown(ui) {
         add(
             g,
             "chinese-script",
@@ -111,6 +119,8 @@ pub(super) fn entries(ui: &Ui) -> Vec<Entry> {
             tr("Chinese script"),
             tr("Simplified or Traditional characters for Chinese dictation"),
         );
+    }
+    if super::general::chinese::shown(ui) {
         add(
             Pane::Output,
             "cjk-spacing",
@@ -119,7 +129,7 @@ pub(super) fn entries(ui: &Ui) -> Vec<Entry> {
             tr("Adds a space between Chinese characters and English words or numbers"),
         );
     }
-    if super::general::my_languages::shown(ui) {
+    if !cloud && super::general::my_languages::shown(ui) {
         add(
             g,
             "auto-languages",
@@ -128,7 +138,9 @@ pub(super) fn entries(ui: &Ui) -> Vec<Entry> {
             tr("Auto only picks from these"),
         );
     }
-    add(g, "transcription", false, tr("Speech model"), "");
+    if !cloud {
+        add(g, "transcription", false, tr("Speech model"), "");
+    }
     add(g, "vocabulary", false, tr("Vocabulary"), "");
     add(g, "microphone", false, tr("Microphone"), "");
     add(
@@ -193,7 +205,7 @@ pub(super) fn entries(ui: &Ui) -> Vec<Entry> {
             tr("Percent of the current output volume"),
         );
     }
-    add(g, "indicator", true, tr("Dictation HUD"), "");
+    add(g, "dictation-indicator", true, tr("Dictation HUD"), "");
     if caps.terminal_paste {
         add(
             g,

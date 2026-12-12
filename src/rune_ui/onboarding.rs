@@ -35,7 +35,8 @@ impl Tour {
 
     /// The tour from Welcome, as on a new install: Run setup again.
     pub(super) fn replay(settings: &AppSettings, platform: &PlatformState) -> Tour {
-        let ready = super::picker::Picker::default().selected_ready(settings);
+        let ready = super::picker::Picker::default().selected_ready(settings)
+            || super::voice_buddy::saved_in_effect(settings);
         Tour::new(Flow::new(
             Step::Welcome,
             platform.setup_status(ready),
@@ -46,7 +47,8 @@ impl Tour {
 
     /// The tour when this run still needs it.
     pub(super) fn start(settings: &AppSettings, platform: &PlatformState) -> Option<Tour> {
-        let ready = super::picker::Picker::default().selected_ready(settings);
+        let ready = super::picker::Picker::default().selected_ready(settings)
+            || super::voice_buddy::saved_in_effect(settings);
         let status = platform.setup_status(ready);
         let completed = crate::desktop::onboarding::completion_recorded();
         let resume = crate::desktop::onboarding::take_resume();
@@ -65,7 +67,7 @@ impl Tour {
 }
 
 pub(super) fn progress(ui: &Ui) -> (bool, ModelProgress) {
-    let ready = ui.picker.selected_ready(&ui.settings);
+    let ready = ui.picker.selected_ready(&ui.settings) || super::voice_buddy::in_effect(ui);
     let selected = crate::transcription::models::validate(&ui.settings.transcription).ok();
     let transcription = ui.view.as_ref().map(|view| &view.transcription);
     let downloading = selected.and_then(|model| {
@@ -94,11 +96,12 @@ pub(super) fn poll(ui: &mut Ui) -> bool {
     if ui.tour.is_some() {
         super::found::scan_for_setup(ui);
         // Only until setup: past it, the recommended model downloads.
-        let held = (ui.found.scanning() || !ui.found.models.is_empty())
-            && ui
-                .tour
-                .as_ref()
-                .is_some_and(|tour| matches!(tour.flow.step(), Step::Welcome | Step::Setup));
+        let held = super::found_choice::holds_download(ui)
+            || (ui.found.scanning() || !ui.found.models.is_empty())
+                && ui
+                    .tour
+                    .as_ref()
+                    .is_some_and(|tour| matches!(tour.flow.step(), Step::Welcome | Step::Setup));
         let choosing = super::found_choice::offered(
             ui,
             ui.tour
@@ -318,7 +321,7 @@ pub(super) fn mac_fixture(ui: &mut Ui, state: MacStep) {
     ui.platform.permissions = fresh;
     ui.picker.installed = Some(Vec::new());
     ui.tour = Some(Tour::new(Flow::new(Step::Welcome, fresh, true, true)));
-    // The tour starts the download as soon as it sees no model.
+    // A pending choice holds the tour’s download.
     poll(ui);
     input(ui, Input::Continue);
     if state == MacStep::SetupStale {
@@ -334,7 +337,7 @@ pub(super) fn mac_fixture(ui: &mut Ui, state: MacStep) {
         if let Some(view) = &mut ui.view {
             view.transcription.preparing = None;
         }
-    } else {
+    } else if !super::found_choice::holds_download(ui) {
         set_downloaded(ui, 31);
     }
     poll(ui);

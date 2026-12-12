@@ -317,6 +317,11 @@ pub(super) fn human_status(report: &StatusReport) -> String {
         _ if report.features.meetings => report.meeting.state.clone(),
         _ => "off".into(),
     };
+    let backend = match report.dictation.backend {
+        crate::dictation::backend::DictationBackend::VoiceBuddy => "VoiceBuddy Cloud",
+        crate::dictation::backend::DictationBackend::Local => "Local",
+    };
+    let voice_buddy_setup = &report.dictation.voice_buddy_setup;
     let model = &report.model;
     let mut model_line = format!(
         "{} ({}){}",
@@ -392,6 +397,7 @@ pub(super) fn human_status(report: &StatusReport) -> String {
          Listener     {}\n\
          Capture      {capture}{pending}\n\
          Meeting      {meeting}\n\
+         Dictation    {backend} (VoiceBuddy Cloud setup: {voice_buddy_setup})\n\
          Model        {model_line}\n\
          {speech}\
          Features     meetings {}, release mic while idle {}, history {}\n\

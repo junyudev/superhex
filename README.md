@@ -2,14 +2,17 @@
 
 <a href="https://opencode.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/badges/opencode-built-with-g-dark-20.svg"><img alt="Built with OpenCode" src="https://opencode.ai/brand/badges/opencode-built-with-g-light-20.svg" height="20" /></picture></a>
 
-Hex is local voice dictation for Mac, Windows and Linux. Hold a key, speak, and
+Hex is voice dictation for Mac, Windows and Linux. Hold a key, speak, and
 it pastes.
 
 ## How it works
 
 - hold the shortcut, speak, then let go
-- Hex transcribes on your device and pastes into whatever app you're in
-- the first run downloads a speech model; after that nothing leaves your machine
+- Hex pastes the transcript into whatever app you're in
+- local speech models run on your device after the initial download
+- on macOS, [VoiceBuddy Cloud](docs/dictation.md) is selected by default.
+  Dictation stays local until you set up or import a configuration. Once set
+  up, VoiceBuddy Cloud receives your audio while you dictate
 - experimental features live in Labs, at the bottom of the sidebar
 
 ## What it does

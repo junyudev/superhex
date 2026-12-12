@@ -14,6 +14,7 @@ use crate::app_settings::MICROPHONE_KEY_CODE;
 
 fn microphone() -> HotkeyKey {
     HotkeyKey {
+        native_mouse: None,
         code: MICROPHONE_KEY_CODE,
         label: "Mic".into(),
     }

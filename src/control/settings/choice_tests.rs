@@ -109,6 +109,10 @@ fn every_choice_key_matches_its_enum_serde_names() {
         let expected: Vec<String> = match key.key {
             "sound_theme" => serde_names(&crate::feedback::SoundSet::ALL),
             "recording_audio_behavior" => serde_names(&RecordingAudioBehavior::ALL),
+            "dictation_backend" => {
+                use crate::dictation::backend::DictationBackend::{Local, VoiceBuddy};
+                serde_names(&[VoiceBuddy, Local])
+            }
             "shortcut_mode" => serde_names(&crate::dictation::ShortcutMode::ALL),
             "screenshots.max_resolution" => serde_names(&MaxResolution::ALL),
             "screenshots.quality" => serde_names(&RecordingQuality::ALL),

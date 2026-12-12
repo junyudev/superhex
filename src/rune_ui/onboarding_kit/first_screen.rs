@@ -39,14 +39,18 @@ pub(super) fn note(p: Paint, s: &Onboard) -> Option<El> {
         return None;
     }
     match s.step() {
-        Step::Pick | Step::Started | Step::Microphone => Some(foot(
-            "first-note",
-            marked(
-                p,
-                &glyphs::LOCK,
-                tr("Hex hears you on this computer. Your voice never leaves it."),
-            ),
-        )),
+        Step::Pick | Step::Started | Step::Microphone
+            if !s.live.as_ref().is_some_and(|live| live.cloud) =>
+        {
+            Some(foot(
+                "first-note",
+                marked(
+                    p,
+                    &glyphs::LOCK,
+                    tr("Hex hears you on this computer. Your voice never leaves it."),
+                ),
+            ))
+        }
         Step::Try | Step::TryHearing | Step::TryHeard | Step::Ready
             if s.live.as_ref().is_some_and(|live| live.mic_stays_open()) =>
         {

@@ -282,6 +282,7 @@ pub(crate) trait OutputAdapter {
 /// Everything the shared delivery policy needs once transcription and optional
 /// processing have completed.
 pub(crate) struct DeliveryInput {
+    pub(crate) model: Option<String>,
     pub(crate) target: OutputTarget,
     pub(crate) raw_text: String,
     pub(crate) text: String,
@@ -437,7 +438,7 @@ pub(crate) fn record_history(
         inference_ms: input.inference_ms,
         total_ms: input.total_started.elapsed().as_millis() as u64,
         recording: input.recording.take(),
-        model: crate::history::dictation_model(),
+        model: input.model.take(),
     };
     match history.record(draft) {
         Ok(id) => id,
@@ -503,6 +504,7 @@ mod tests {
 
     fn input(target: OutputTarget, text: &str) -> DeliveryInput {
         DeliveryInput {
+            model: None,
             target,
             raw_text: text.to_owned(),
             text: text.to_owned(),

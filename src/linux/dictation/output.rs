@@ -164,6 +164,7 @@ impl DictationOutput {
             crate::dictation::processor::Processed::unchanged(raw_text.trim())
         };
         let input = DeliveryInput {
+            model: crate::history::dictation_model(),
             target,
             raw_text,
             text: processed.text,

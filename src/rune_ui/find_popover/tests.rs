@@ -20,7 +20,14 @@ fn focus(rt: &Runtime<Ui>) -> Option<String> {
 
 #[test]
 fn indexed_settings_focus_their_own_control_without_saving() {
-    for scene in ["mac-settings", "windows-settings", "portal", "commands"] {
+    for scene in [
+        "mac-settings",
+        "mac-voice-buddy-ready",
+        "mac-voice-buddy-missing",
+        "windows-settings",
+        "portal",
+        "commands",
+    ] {
         let mut rt = runtime(scene);
         let before = rt.state.settings.clone();
         let writes = rt.state.saved;

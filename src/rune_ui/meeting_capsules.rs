@@ -1372,7 +1372,7 @@ fn panel_radius(_: Paint) -> f32 {
 
 /// The panel capsule's body: its dot and two truncated lines in a rounded
 /// rectangle.
-fn pill_body(p: Paint, dot: El, title: &str, subtitle: &str) -> El {
+pub(super) fn pill_body(p: Paint, dot: El, title: &str, subtitle: &str) -> El {
     let c = &p.k.c;
     // A status named by its title, announced when the capsule's title
     // changes; the subtitle stays readable inside it.

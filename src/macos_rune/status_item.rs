@@ -40,6 +40,7 @@ pub enum StatusItemAction {
     /// Labs › Dictate from menu bar: start a dictation, or stop the one recording.
     ToggleDictation,
     SelectModel(TranscriptionModelId),
+    SelectVoiceBuddy,
     CancelModelPreparation,
     PasteLast,
     /// Labs › Copy dictation audio: the newest kept recording as a file on
@@ -116,6 +117,11 @@ objc2::define_class!(
             if let Some(model) = model_from_tag(sender.tag()) {
                 let _ = self.ivars().actions.try_send(StatusItemAction::SelectModel(model));
             }
+        }
+
+        #[unsafe(method(selectVoiceBuddy:))]
+        fn select_voice_buddy(&self, _sender: &AnyObject) {
+            let _ = self.ivars().actions.try_send(StatusItemAction::SelectVoiceBuddy);
         }
 
         #[unsafe(method(cancelModelPreparation:))]
@@ -637,6 +643,7 @@ struct StatusItemController {
     update_title: RefCell<String>,
     _menu: Retained<NSMenu>,
     target: Retained<StatusItemTarget>,
+    voice_buddy: Retained<NSMenuItem>,
     model_items: Vec<(TranscriptionModelId, Retained<NSMenuItem>)>,
     model_empty: Retained<NSMenuItem>,
     model_preparing: Retained<NSMenuItem>,
@@ -676,6 +683,9 @@ pub fn install() -> Result<Receiver<StatusItemAction>> {
     models.setAutoenablesItems(false);
     let vocabulary = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str("Vocabulary"));
     vocabulary.setAutoenablesItems(false);
+    let cloud = sel!(selectVoiceBuddy:);
+    let voice_buddy = add_item(&models, &target, "VoiceBuddy Cloud", cloud, mtm);
+    models.addItem(&NSMenuItem::separatorItem(mtm));
     let model_items = MODELS
         .iter()
         .enumerate()
@@ -830,6 +840,7 @@ pub fn install() -> Result<Receiver<StatusItemAction>> {
             update_title: RefCell::new(Row::Update.title().unwrap_or_default()),
             _menu: menu,
             target,
+            voice_buddy,
             model_items,
             model_empty,
             model_preparing,
@@ -903,12 +914,19 @@ pub fn installed() -> bool {
     STATUS_ITEM.with(|controller| controller.borrow().is_some())
 }
 
-pub fn update_transcription(entries: &[ModelMenuEntry], status: &PreparationStatus) {
+pub fn update_transcription(
+    backend: crate::dictation::backend::DictationBackend,
+    entries: &[ModelMenuEntry],
+    status: &PreparationStatus,
+) {
     STATUS_ITEM.with(|controller| {
         let controller = controller.borrow();
         let Some(controller) = controller.as_ref() else {
             return;
         };
+        let selected = backend == crate::dictation::backend::DictationBackend::VoiceBuddy;
+        controller.voice_buddy.setState(isize::from(selected));
+        controller.voice_buddy.setEnabled(!selected);
         for (model, item) in &controller.model_items {
             let entry = entries.iter().find(|entry| entry.model == *model);
             item.setHidden(entry.is_none());

@@ -318,6 +318,10 @@ impl ClassicModel {
                     self.target_peak = self.auto.level(peak, CAPSULE_NOISE_FLOOR);
                 }
             }
+            DictationIndicatorEvent::Queued { job_id } => {
+                self.jobs.insert(*job_id, JobPhase::Queued);
+                self.show_pipeline(now);
+            }
             DictationIndicatorEvent::Submitted { job_id } => {
                 self.capturing = false;
                 self.editing = false;

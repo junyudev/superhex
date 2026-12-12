@@ -64,6 +64,13 @@ impl Pump {
             Err(command) => command,
         };
         match command {
+            ControlCommand::DictationRetry => {
+                Some(if crate::dictation::voice_buddy::retry_newest() {
+                    ControlReply::done("Retrying the newest failed dictation")
+                } else {
+                    ControlReply::unchanged("No failed dictation is held")
+                })
+            }
             ControlCommand::Status => {
                 let meeting = meeting_report(&self.meeting_state);
                 let window = self.window.clone();
@@ -849,6 +856,9 @@ fn wait_for_model(
         .to_string();
     // What the runtime runs: the saved selection, or a lost import's fallback.
     let matches = |settings: &AppSettings| {
+        if settings.dictation_backend != crate::dictation::backend::DictationBackend::Local {
+            return false;
+        }
         super::runtime::same_model_and_language(&settings.transcription, &selection)
             || super::runtime::same_model_and_language(
                 &crate::transcription::custom_models::runnable(&settings.transcription),
@@ -976,6 +986,7 @@ fn status(
         },
         capture,
         meeting,
+        dictation: control::dictation_report(settings),
         model: ModelReport {
             preparing: published
                 .preparation

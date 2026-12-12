@@ -121,12 +121,6 @@ pub fn hide_meeting_menu_bar_timer() -> bool {
     feature_on(Feature::HideMeetingMenuBarTimer)
 }
 
-/// Mouse buttons may be recorded as shortcuts (macOS).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn mouse_shortcuts() -> bool {
-    feature_on(Feature::MouseShortcuts)
-}
-
 /// The microphone (dictation) key in a laptop keyboard's top row may be a
 /// shortcut, alone or with modifiers (macOS; read as the session tap attaches
 /// and by the tap on every press).

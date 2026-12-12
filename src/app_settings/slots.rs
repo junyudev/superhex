@@ -3,7 +3,7 @@
 //! recorder, `hex settings set`, and load-time repair) enforces.
 
 use super::hotkeys::hotkey_conflicts;
-use super::{AppSettings, HotkeyBinding, HotkeyKey};
+use super::{AppSettings, HotkeyBinding};
 
 /// A shortcut Settings and `hex settings` record.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -370,7 +370,6 @@ impl AppSettings {
 pub enum ShortcutRefusal {
     BarePrimaryClick,
     BareErase,
-    NeedsMouseShortcutsLab,
     NeedsSectionKeyLab,
     NeedsMicrophoneKeyLab,
     MicrophoneKeyOnScreenshot,
@@ -403,13 +402,6 @@ pub fn check_shortcut_policy(
     // Windows' cancel key may be any key alone, as it always could.
     if binding.is_bare_erase() && !(cfg!(target_os = "windows") && slot == HotkeySlot::Cancel) {
         return Err(ShortcutRefusal::BareErase);
-    }
-    // Mouse buttons need Labs › Mouse shortcuts on macOS.
-    if cfg!(target_os = "macos")
-        && !settings.labs.mouse_shortcuts
-        && binding.key.as_ref().is_some_and(HotkeyKey::is_mouse)
-    {
-        return Err(ShortcutRefusal::NeedsMouseShortcutsLab);
     }
     // The ISO section key alone needs Labs › § key alone (Linux, macOS).
     if cfg!(any(target_os = "linux", target_os = "macos"))

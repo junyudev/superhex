@@ -91,6 +91,7 @@ mod tests {
     fn capability(os: Os, name: &str) -> bool {
         match name {
             "calendar"
+            | "voice_buddy"
             | "dock_icon"
             | "screen_vocabulary"
             | "learn_from_corrections"

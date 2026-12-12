@@ -76,17 +76,6 @@
     },
     {
       "added": "2026-10-30",
-      "group": "shortcuts",
-      "groupTitle": "Shortcuts",
-      "id": "mouse-shortcuts",
-      "oses": [
-        "macos"
-      ],
-      "summary": "Use a mouse button, such as a side button, as a shortcut",
-      "title": "Mouse shortcuts"
-    },
-    {
-      "added": "2026-10-30",
       "group": "dictation",
       "groupTitle": "Dictation",
       "id": "pause-browser",

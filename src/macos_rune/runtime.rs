@@ -215,6 +215,7 @@ pub(super) struct ModelMenuCache {
 }
 
 struct CachedModelMenu {
+    backend: crate::dictation::backend::DictationBackend,
     entries: Vec<crate::desktop::tray_menu::ModelMenuEntry>,
     refreshed_at: Instant,
     revision: u64,
@@ -230,7 +231,8 @@ impl ModelMenuCache {
         now: Instant,
     ) -> bool {
         self.state.borrow().as_ref().is_none_or(|cached| {
-            cached.revision != settings.source.revision
+            cached.backend != crate::dictation::voice_buddy::effective_backend(settings)
+                || cached.revision != settings.source.revision
                 || cached.selection != settings.transcription
                 || cached.preparing != preparing
                 || now.duration_since(cached.refreshed_at) >= MODEL_MENU_CACHE_TTL
@@ -244,16 +246,14 @@ impl ModelMenuCache {
         now: Instant,
         installed: impl Fn(&crate::transcription::models::ModelDefinition, &str) -> bool,
     ) -> Vec<crate::desktop::tray_menu::ModelMenuEntry> {
-        if let Some(cached) = self.state.borrow().as_ref()
-            && cached.revision == settings.source.revision
-            && cached.selection == settings.transcription
-            && cached.preparing == preparing
-            && now.duration_since(cached.refreshed_at) < MODEL_MENU_CACHE_TTL
+        if !self.needs_refresh(settings, preparing, now)
+            && let Some(cached) = self.state.borrow().as_ref()
         {
             return cached.entries.clone();
         }
         let entries = crate::desktop::tray_menu::model_menu_entries(settings, preparing, installed);
         *self.state.borrow_mut() = Some(CachedModelMenu {
+            backend: crate::dictation::voice_buddy::effective_backend(settings),
             entries: entries.clone(),
             refreshed_at: now,
             revision: settings.source.revision,
@@ -285,11 +285,21 @@ impl Runtime {
                 let check = crate::transcription::models::validate(&selection).is_ok_and(|model| {
                     crate::transcription::models::needs_check(&model, &selection.language)
                 });
-                if !same || check {
+                if !same
+                    || check
+                    || self.settings.dictation_backend
+                        != crate::dictation::backend::DictationBackend::Local
+                {
                     self.start_preparation(selection, true);
                 }
             }
             Request::InputSourceChanged(source) => {
+                // Keyboard-language switching applies only while Local is in effect.
+                if crate::dictation::voice_buddy::effective_backend(&self.settings)
+                    != crate::dictation::backend::DictationBackend::Local
+                {
+                    return;
+                }
                 if self
                     .keyboard_switcher
                     .source_changed(source, Instant::now())
@@ -332,6 +342,7 @@ impl Runtime {
     fn reload_settings(&mut self) -> bool {
         match self.settings.refreshed() {
             Ok(Some(settings)) => {
+                self.reconcile_backend(&settings);
                 if self
                     .keyboard_switcher
                     .configure(settings.keyboard_model_switching.clone(), Instant::now())
@@ -355,7 +366,7 @@ impl Runtime {
         }
     }
 
-    fn manual_choice(&mut self) {
+    pub(super) fn manual_choice(&mut self) {
         self.keyboard_switcher.manual_choice();
         self.app_switcher.manual_choice();
         self.supersede_automatic();
@@ -514,10 +525,12 @@ impl Runtime {
             self.swap_model();
             changed = true;
         }
-        changed |= self.switch_with_keyboard(now);
+        let local = crate::dictation::voice_buddy::effective_backend(&self.settings)
+            == crate::dictation::backend::DictationBackend::Local;
+        changed |= local && self.switch_with_keyboard(now);
         // Read the frontmost application only while the lab is on. Hex's own
         // window names no mode and is ignored.
-        if self.settings.labs.app_model_switching {
+        if local && self.settings.labs.app_model_switching {
             let (application, bundle_name) =
                 crate::dictation::context::frontmost_other_application().unzip();
             changed |= self.follow_app(
@@ -543,7 +556,11 @@ impl Runtime {
                 // import's fallback, leaves the saved selection alone.
                 let effective =
                     crate::transcription::custom_models::runnable(&self.settings.transcription);
-                if same_model_and_language(&selection, &effective) && swap_other.is_none() {
+                if same_model_and_language(&selection, &effective)
+                    && swap_other.is_none()
+                    && self.settings.dictation_backend
+                        == crate::dictation::backend::DictationBackend::Local
+                {
                     return Ok(());
                 }
                 let mut settings = AppSettings::load().map_err(|e| format!("{e:#}"))?;
@@ -552,6 +569,11 @@ impl Runtime {
                     candidate.model_switch_other = Some(other);
                 }
                 candidate.remember_transcription(selection);
+                // An automatic switch during local fallback keeps the saved backend.
+                if automatic.is_none() || automatic == Some(AutomaticSwitch::Swap) {
+                    candidate.dictation_backend =
+                        crate::dictation::backend::DictationBackend::Local;
+                }
                 settings = settings.update(&candidate).map_err(|e| format!("{e:#}"))?;
                 self.settings = settings;
                 Ok(())
@@ -643,6 +665,7 @@ impl Runtime {
             update_status,
             update_notes,
             settings: self.settings.clone(),
+            dictation_backend: crate::dictation::voice_buddy::effective_backend(&self.settings),
             model_menu: self.model_menu_cache.get_with(
                 &self.settings,
                 preparation.model.is_some(),

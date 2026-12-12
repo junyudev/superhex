@@ -278,38 +278,8 @@ enum Reply {
     Done(Result<Transcribed, String>),
 }
 
-#[derive(Debug)]
-pub struct Transcribed {
-    pub model: Option<crate::transcription::models::TranscriptionModelId>,
-    pub text: String,
-    /// The language every piece of the clip was heard in; none for a stream.
-    pub language: Option<String>,
-    pub source: Source,
-    /// Time from the finish request to the final text.
-    pub finish_ms: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Source {
-    Stream,
-    /// Completed pause-separated chunks decoded offline during capture, joined
-    /// with the final tail chunk at release.
-    Chunked,
-    Offline,
-    /// The stream could not be used; the reason is logged with the result.
-    Fallback(String),
-}
-
-impl Source {
-    pub fn label(&self) -> &str {
-        match self {
-            Self::Stream => "stream",
-            Self::Chunked => "chunked",
-            Self::Offline => "offline",
-            Self::Fallback(_) => "fallback",
-        }
-    }
-}
+mod transcribed;
+pub use transcribed::{Source, Transcribed};
 
 /// The token of the job or stream the worker is running, so dropping the
 /// engine aborts it. Work entered after the engine stops starts cancelled.
@@ -882,11 +852,20 @@ impl TranscriptionEngine {
     ) -> Result<Receiver<Option<R>>> {
         let (reply, receiver) = mpsc::channel();
         let generation = self.requests.load(Ordering::Acquire);
+        let held = self.held.clone();
         self.commands
             .send(Command::Background {
                 generation,
                 work: Box::new(move |model| {
-                    let _ = reply.send(model.map(work));
+                    let result = model.map(|model| {
+                        let result = work(model);
+                        // Background consumers may activate an initially empty
+                        // model. Publish readiness before acknowledging them.
+                        *held.lock().unwrap_or_else(|error| error.into_inner()) =
+                            HeldState::loaded(model);
+                        result
+                    });
+                    let _ = reply.send(result);
                 }),
             })
             .map_err(|_| eyre!("transcription engine stopped"))?;
@@ -1568,6 +1547,8 @@ mod tests {
 
     #[test]
     fn source_labels_distinguish_fallbacks() {
+        #[cfg(target_os = "macos")]
+        assert_eq!(Source::VoiceBuddy.label(), "voice-buddy");
         assert_eq!(Source::Stream.label(), "stream");
         assert_eq!(Source::Chunked.label(), "chunked");
         assert_eq!(Source::Offline.label(), "offline");
@@ -3099,6 +3080,21 @@ mod tests {
 
         fn offline_text(text: &'static str) -> Offline {
             Box::new(move |_, clip| Ok(format!("  {text} {} ", clip.len()).into()))
+        }
+
+        #[test]
+        fn background_work_publishes_model_readiness_before_its_reply() {
+            let engine = TranscriptionEngine::start(Model::default()).unwrap();
+            // A model changed by background work must replace every cached
+            // capability before /streams can act on the successful reply.
+            *engine.held.lock().unwrap() = HeldState::Parked {
+                selection: Default::default(),
+                streams: true,
+                model_streams: true,
+            };
+            assert_eq!(engine.background(|_| 42).unwrap(), Some(42));
+            assert!(!engine.streams());
+            assert!(engine.held_selection().is_none());
         }
 
         #[test]

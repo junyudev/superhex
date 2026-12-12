@@ -8,6 +8,12 @@ weights, renaming and re-laying-out tensors, and stores them at reduced numeric
 precision (Q8_0, Q5_0, or F32 where noted); no model was retrained or fine-tuned
 by Hex. Hex downloads every model on demand and does not ship the weights.
 
+## Opus
+
+The macOS build links libopus statically for the VoiceBuddy Cloud speech client
+(`crates/voice-buddy`). Its three-clause BSD license and copyright notices are
+in [`crates/voice-buddy/OPUS-COPYING`](crates/voice-buddy/OPUS-COPYING).
+
 ## Parakeet Ultra
 
 Parakeet Ultra by Moondream, based on NVIDIA Parakeet TDT 0.6B v3. GGUF
