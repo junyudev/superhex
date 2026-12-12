@@ -101,31 +101,31 @@ in
     assert builtins.elem hex system.environment.systemPackages;
     assert builtins.elem hex enabled.home.packages;
     assert !(builtins.elem hex disabled.home.packages);
-    assert manual.systemd.user.services.hex.Install.WantedBy == [ ];
-    assert !(disabled.systemd.user.services ? hex);
-    assert enabled.systemd.user.services.hex.Service.ExecStart == [ "${lib.getExe hex} service" ];
-    assert enabled.systemd.user.services.hex.Service.Restart == "on-failure";
-    assert enabled.systemd.user.services.hex.Service.Type == "notify";
-    assert enabled.systemd.user.services.hex.Service.NotifyAccess == "main";
-    assert builtins.elem "HEX_APPLICATION_SUPPORT_DIR=${enabled.xdg.dataHome}/hex"
-      enabled.systemd.user.services.hex.Service.Environment;
-    assert custom.systemd.user.services.hex.Service.ExecStart == [ "${lib.getExe pkgs.hello} service" ];
-    assert lib.all (name: custom.systemd.user.services.hex.Unit.${name} == [ "sway-session.target" ]) [
+    assert manual.systemd.user.services.voicebuddy.Install.WantedBy == [ ];
+    assert !(disabled.systemd.user.services ? voicebuddy);
+    assert enabled.systemd.user.services.voicebuddy.Service.ExecStart == [ "${lib.getExe hex} service" ];
+    assert enabled.systemd.user.services.voicebuddy.Service.Restart == "on-failure";
+    assert enabled.systemd.user.services.voicebuddy.Service.Type == "notify";
+    assert enabled.systemd.user.services.voicebuddy.Service.NotifyAccess == "main";
+    assert builtins.elem "HEX_APPLICATION_SUPPORT_DIR=${enabled.xdg.dataHome}/voicebuddy"
+      enabled.systemd.user.services.voicebuddy.Service.Environment;
+    assert custom.systemd.user.services.voicebuddy.Service.ExecStart == [ "${lib.getExe pkgs.hello} service" ];
+    assert lib.all (name: custom.systemd.user.services.voicebuddy.Unit.${name} == [ "sway-session.target" ]) [
       "After"
       "PartOf"
     ];
-    assert custom.systemd.user.services.hex.Install.WantedBy == [ "sway-session.target" ];
+    assert custom.systemd.user.services.voicebuddy.Install.WantedBy == [ "sway-session.target" ];
     assert !(enabled.home.activation ? hexSettings);
-    assert !(enabled.systemd.user.services ? hex-model);
+    assert !(enabled.systemd.user.services ? voicebuddy-model);
     assert lib.hasInfix (builtins.unsafeDiscardStringContext "settings apply ${declaredSettings}") (
       builtins.unsafeDiscardStringContext declared.home.activation.hexSettings.data
     );
     assert lib.elem "reloadSystemd" declared.home.activation.hexSettings.after;
-    assert declared.systemd.user.services.hex-model.Service.Type == "exec";
-    assert declared.systemd.user.services.hex-model.Install.WantedBy == [ "default.target" ];
+    assert declared.systemd.user.services.voicebuddy-model.Service.Type == "exec";
+    assert declared.systemd.user.services.voicebuddy-model.Install.WantedBy == [ "default.target" ];
     pkgs.runCommand "hex-module-check" { } ''
-      bash -n ${enabled.systemd.user.services.hex.Service.ExecStartPre}
-      bash -n ${toString declared.systemd.user.services.hex-model.Service.ExecStart}
+      bash -n ${enabled.systemd.user.services.voicebuddy.Service.ExecStartPre}
+      bash -n ${toString declared.systemd.user.services.voicebuddy-model.Service.ExecStart}
       touch "$out"
     '';
 

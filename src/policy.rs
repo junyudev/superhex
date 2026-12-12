@@ -240,12 +240,12 @@ mod platform {
         CFPreferencesAppValueIsForced, CFPreferencesGetAppBooleanValue, CFString,
     };
 
-    const DOMAIN: &str = "anomaly.hex";
-
     /// Whether a configuration profile forces `key` to true.
     pub fn forced(key: &str) -> bool {
         let key = CFString::from_str(key);
-        let domain = CFString::from_str(DOMAIN);
+        let domain = CFString::from_str(crate::desktop::onboarding::default_mac_bundle_id(
+            option_env!("HEX_TEST_BUILD"),
+        ));
         if !CFPreferencesAppValueIsForced(&key, &domain) {
             return false;
         }

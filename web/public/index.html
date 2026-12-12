@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceBuddy · 会听话的输入法</title>
+<meta name="description" content="Hold a key and talk. Say “Buddy” to change what you just said, or teach it once and it keeps doing it.">
+<meta property="og:title" content="VoiceBuddy">
+<meta property="og:description" content="Hold a key and talk. Say “Buddy” to change what you just said, or teach it once and it keeps doing it.">
+<meta property="og:image" content="https://voicebuddy.jyu.app/apple-touch-icon.png">
+<meta name="theme-color" content="#07060d">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="next.css">
+<script>
+  // ?lang=zh|en, else the remembered choice, else the browser's first language.
+  (() => {
+    const linked = new URLSearchParams(location.search).get("lang");
+    let remembered = null;
+    try { remembered = localStorage.getItem("lang"); } catch {}
+    const preferred = (navigator.languages && navigator.languages[0]) || navigator.language || "";
+    const lang = linked || remembered || (/^zh\b/i.test(preferred) ? "zh" : "en");
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  })();
+</script>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="grain" aria-hidden="true"></div>
+<canvas class="motes" aria-hidden="true"></canvas>
+
+<template id="buddy-art">
+  <svg class="buddy" viewBox="-480 -560 1060 920" aria-hidden="true">
+    <defs>
+      <linearGradient id="vb-head" x1="0" y1="0" x2="0.7" y2="1">
+        <stop offset="0" stop-color="#ffffff"/>
+        <stop offset=".55" stop-color="#f1eeff"/>
+        <stop offset="1" stop-color="#c9c0ff"/>
+      </linearGradient>
+      <radialGradient id="vb-sheen" cx="-0.35" cy="-0.55" r="0.9">
+        <stop offset="0" stop-color="#fff" stop-opacity=".95"/>
+        <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="vb-visor" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#15103a"/>
+        <stop offset="1" stop-color="#3a2ab8"/>
+      </linearGradient>
+      <radialGradient id="vb-visor-glow" cx="0.5" cy="1.05" r="0.75">
+        <stop offset="0" stop-color="#7c9bff" stop-opacity=".85"/>
+        <stop offset="1" stop-color="#7c9bff" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="vb-wave" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#b9c7ff"/>
+        <stop offset="1" stop-color="#ff9fd8"/>
+      </linearGradient>
+      <filter id="vb-eye-glow" x="-1" y="-1" width="3" height="3">
+        <feGaussianBlur stdDeviation="22" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="vb-soft" x="-0.2" y="-0.2" width="1.4" height="1.4">
+        <feGaussianBlur stdDeviation="30"/>
+      </filter>
+    </defs>
+    <g class="buddy__waves" fill="none" stroke="url(#vb-wave)" stroke-width="34" stroke-linecap="round">
+      <path class="buddy__wave buddy__wave--1" d="M 307.3 -431 A 175 175 0 0 1 436.3 -277.3"/>
+      <path class="buddy__wave buddy__wave--2" d="M 326.7 -503.5 A 250 250 0 0 1 511 -283.8"/>
+    </g>
+    <g class="buddy__body">
+      <ellipse class="buddy__shadow" cx="0" cy="330" rx="330" ry="40" fill="#000" opacity=".35" filter="url(#vb-soft)"/>
+      <path class="buddy__head" fill="url(#vb-head)" d="M -262 -380 A 118 118 0 0 0 -380 -262 A 118 118 0 0 0 -353.09 -187.28 C -382.84 -138.66 -400 -81.41 -400 -20 L -400 20 C -400 197.27 -257.27 340 -80 340 L 80 340 C 257.27 340 400 197.27 400 20 L 400 -20 C 400 -81.41 382.84 -138.66 353.09 -187.28 A 118 118 0 0 0 380 -262 A 118 118 0 0 0 262 -380 A 118 118 0 0 0 164.85 -328.63 C 137.83 -335.99 109.41 -340 80 -340 L -80 -340 C -109.34 -340 -137.71 -336.01 -164.67 -328.67 A 118 118 0 0 0 -262 -380 z"/>
+      <path fill="url(#vb-sheen)" opacity=".8" d="M -262 -380 A 118 118 0 0 0 -380 -262 A 118 118 0 0 0 -353.09 -187.28 C -382.84 -138.66 -400 -81.41 -400 -20 L -400 20 C -400 197.27 -257.27 340 -80 340 L 80 340 C 257.27 340 400 197.27 400 20 L 400 -20 C 400 -81.41 382.84 -138.66 353.09 -187.28 A 118 118 0 0 0 380 -262 A 118 118 0 0 0 262 -380 A 118 118 0 0 0 164.85 -328.63 C 137.83 -335.99 109.41 -340 80 -340 L -80 -340 C -109.34 -340 -137.71 -336.01 -164.67 -328.67 A 118 118 0 0 0 -262 -380 z"/>
+      <circle cx="-262" cy="-262" r="58" fill="#ffd3ee" opacity=".55"/>
+      <circle cx="262" cy="-262" r="58" fill="#ffd3ee" opacity=".55"/>
+      <rect class="buddy__visor" x="-300" y="-150" width="600" height="420" rx="190" fill="url(#vb-visor)"/>
+      <rect x="-300" y="-150" width="600" height="420" rx="190" fill="url(#vb-visor-glow)"/>
+      <path d="M -210 -118 Q 0 -160 210 -118" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="18" stroke-linecap="round"/>
+      <g class="buddy__eyes" filter="url(#vb-eye-glow)">
+        <g class="buddy__eye-pair">
+          <rect class="buddy__eye" x="-150" y="-40" width="84" height="170" rx="42" fill="#f6f4ff"/>
+          <rect class="buddy__eye" x="66" y="-40" width="84" height="170" rx="42" fill="#f6f4ff"/>
+        </g>
+        <g class="buddy__smile" fill="none" stroke="#f6f4ff" stroke-width="34" stroke-linecap="round">
+          <path d="M -156 70 Q -108 10 -60 70"/>
+          <path d="M 60 70 Q 108 10 156 70"/>
+        </g>
+      </g>
+      <g class="buddy__spark" fill="#fff">
+        <path d="M 455 -60 l 18 -52 l 18 52 l 52 18 l -52 18 l -18 52 l -18 -52 l -52 -18 z"/>
+        <path d="M 520 70 l 9 -26 l 9 26 l 26 9 l -26 9 l -9 26 l -9 -26 l -26 -9 z" opacity=".8"/>
+      </g>
+    </g>
+  </svg>
+</template>
+
+<header class="top">
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="26" height="26"><span>VoiceBuddy</span></a>
+  <nav>
+    <a href="#buddy"><span class="zh">Buddy</span><span class="en">Buddy</span></a>
+    <a href="#rules"><span class="zh">规则</span><span class="en">Rules</span></a>
+    <a href="#trust"><span class="zh">隐私</span><span class="en">Privacy</span></a>
+    <a href="https://github.com/junyudev/superhex">GitHub</a>
+    <button class="icon-btn" type="button" data-sound aria-label="Sound"><svg viewBox="0 0 24 24" width="18" height="18"><path class="on" d="M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6"/></svg></button>
+    <button class="lang" type="button" data-switch-lang><span class="zh">EN</span><span class="en">中文</span></button>
+  </nav>
+</header>
+
+<main>
+  <!-- Hero: press the key and Buddy does one of three things. -->
+  <section class="hero" data-stage="hero">
+    <div class="hero__show">
+      <div class="hero__halo"></div>
+      <div class="hero__buddy" data-buddy></div>
+      <div class="chip-host" data-chips></div>
+      <button class="keycap" type="button" data-key aria-label="Play">
+        <span class="keycap__top"><span class="keycap__glyph">⌥</span><span class="keycap__label">option</span></span>
+      </button>
+      <p class="hint" data-hint><span class="zh">按一下，看 Buddy 干活</span><span class="en">Press to watch Buddy work</span></p>
+      <div class="dots" data-dots><i></i><i></i><i></i></div>
+      <div class="hud" data-hud>
+        <span class="bars"><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="hud__track"><span class="hud__text" data-track></span></span>
+        <span class="hud__state" data-state></span>
+      </div>
+      <div class="composer" data-composer>
+        <div class="composer__where" data-where></div>
+        <div class="composer__text" data-out></div>
+      </div>
+    </div>
+    <div class="hero__copy">
+      <h1>
+        <span class="zh">会听话的输入法</span>
+        <span class="en">Dictation that takes direction.</span>
+      </h1>
+      <p class="lead">
+        <span class="zh">按住说话，松开就打出来。想改哪儿，叫一声 Buddy；想以后都这样，教它一次。</span>
+        <span class="en">Hold a key and talk. Say “Buddy” to change what you just said, or teach it once and it keeps doing it.</span>
+      </p>
+      <div class="cta">
+        <a class="btn btn--primary" href="/download/mac">
+          <svg viewBox="0 0 17 20" width="15" height="18" aria-hidden="true"><path fill="currentColor" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1.1 7.4c-1.8 3.2-.5 7.9 1.3 10.5.9 1.3 1.9 2.7 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.7-1-2.7-4.3zM11.6 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>
+          <span class="zh">下载 Mac 版</span><span class="en">Download for Mac</span>
+        </a>
+        <a class="btn btn--ghost" href="/download/windows">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M0 2.3 6.5 1.4v6.2H0zm7.3-1L16 0v7.6H7.3zM0 8.4h6.5v6.2L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>
+          <span class="zh">下载 Windows 版</span><span class="en">Download for Windows</span>
+          <span class="tag"><span class="zh">测试版</span><span class="en">Beta</span></span>
+        </a>
+      </div>
+      <p class="fine"><span class="zh">Apple 芯片 · macOS 15 或更高版本 · 免费开源</span><span class="en">Apple silicon · macOS 15 or later · Free and open source</span></p>
+      <p class="fine"><span class="zh">Windows 10 或 11 · 安装时会弹安全提示 · <a href="/download/windows-arm64">ARM64</a></span><span class="en">Windows 10 or 11 · Setup shows a security prompt · <a href="/download/windows-arm64">ARM64</a></span></p>
+    </div>
+  </section>
+
+  <!-- One recording, Buddy anywhere in it. -->
+  <section class="block" id="buddy">
+    <div class="block__head" data-reveal>
+      <p class="eyebrow"><span class="zh">这一次</span><span class="en">This time</span></p>
+      <h2><span class="zh">先说，再改。</span><span class="en">Say it first. Fix it after.</span></h2>
+      <p class="sub"><span class="zh">Buddy 听的是整段录音。要求放在前面、中间、最后都行，只对这一段生效，下一次照常听写。</span><span class="en">Buddy hears the whole recording, so the instruction can come before, between, or after the words. It applies to this recording only.</span></p>
+    </div>
+    <div class="player" data-player data-reveal>
+      <div class="tabs" data-tabs role="tablist"></div>
+      <div class="desk" data-stage="player">
+        <div class="desk__bar"><i></i><i></i><i></i><span data-where></span></div>
+        <div class="desk__body">
+          <div class="desk__buddy" data-buddy></div>
+          <div class="chip-host" data-chips></div>
+          <div class="hud hud--inline" data-hud>
+            <span class="bars"><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="hud__track"><span class="hud__text" data-track></span></span>
+            <span class="hud__state" data-state></span>
+          </div>
+          <div class="composer composer--inline" data-composer>
+            <div class="composer__text" data-out></div>
+          </div>
+          <p class="desk__note" data-note></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sounds land where they happened. -->
+  <section class="block" id="sounds">
+    <div class="block__head" data-reveal>
+      <p class="eyebrow"><span class="zh">声音</span><span class="en">Sounds</span></p>
+      <h2><span class="zh">打个响指，也是一个字。</span><span class="en">A snap is a word, too.</span></h2>
+      <p class="sub"><span class="zh">从一数到十二，在 4、7、11 后面各打一个响指，最后才说要怎么标。Buddy 记得每一声落在哪儿。</span><span class="en">Count to twelve, snap after 4, 7 and 11, and only then say how to mark them. Buddy remembers where each one landed.</span></p>
+    </div>
+    <div class="snaps" data-snaps data-reveal>
+      <div class="snaps__wave" data-wave></div>
+      <div class="snaps__aside" data-aside></div>
+      <div class="snaps__out" data-snaps-out></div>
+      <button class="replay" type="button" data-replay><span class="zh">再来一次</span><span class="en">Play again</span></button>
+    </div>
+    <p class="fine center"><span class="zh">识别效果取决于录音和模型，响指、拍手、敲桌都可以试。</span><span class="en">How well it hears depends on the recording and the model. Try snaps, claps or a knock on the desk.</span></p>
+  </section>
+
+  <!-- Teach once: rules are one sentence, confirmed by you. -->
+  <section class="block" id="rules">
+    <div class="block__head" data-reveal>
+      <p class="eyebrow"><span class="zh">以后都这样</span><span class="en">From now on</span></p>
+      <h2><span class="zh">教一次，它就一直记得。</span><span class="en">Teach it once. It remembers.</span></h2>
+      <p class="sub"><span class="zh">用一句话告诉 Buddy 以后怎么做。它先把规则写给你看，你点了保存才算数。改和删也一样，开口说就行。</span><span class="en">Tell Buddy in one sentence what to do from now on. It writes the rule down for you to check, and nothing is saved until you click Save. Changing or forgetting a rule works the same way.</span></p>
+    </div>
+    <div class="teach" data-teach data-reveal>
+      <ol class="teach__steps" data-steps>
+        <li data-step="0"><b>1</b><span class="zh">教</span><span class="en">Teach</span></li>
+        <li data-step="1"><b>2</b><span class="zh">用</span><span class="en">Use</span></li>
+        <li data-step="2"><b>3</b><span class="zh">改</span><span class="en">Change</span></li>
+        <li data-step="3"><b>4</b><span class="zh">忘</span><span class="en">Forget</span></li>
+      </ol>
+      <div class="teach__grid">
+        <div class="teach__voice" data-stage="teach">
+          <div class="teach__buddy" data-buddy></div>
+          <div class="hud hud--inline" data-hud>
+            <span class="bars"><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="hud__track"><span class="hud__text" data-track></span></span>
+            <span class="hud__state" data-state></span>
+          </div>
+          <div class="composer composer--inline" data-composer>
+            <div class="composer__where" data-where></div>
+            <div class="composer__text" data-out></div>
+          </div>
+          <div class="chip-host" data-chips></div>
+        </div>
+        <div class="teach__side">
+          <div class="review" data-review></div>
+          <div class="shelf">
+            <div class="shelf__head"><span class="zh">你的规则</span><span class="en">Your rules</span><span class="shelf__count" data-count>0 / 24</span></div>
+            <ul class="shelf__list" data-shelf></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Same words, different listener. -->
+  <section class="block" id="context">
+    <div class="block__head" data-reveal>
+      <p class="eyebrow"><span class="zh">分得清</span><span class="en">Context</span></p>
+      <h2><span class="zh">同样一句“消消气”，<br>说给谁听，它分得清。</span><span class="en">Same words.<br>It knows who they’re for.</span></h2>
+      <p class="sub"><span class="zh">这条规则是这样教的：</span><span class="en">The rule, as it was taught:</span></p>
+      <blockquote class="taught"><span class="zh">“Hey Buddy，记住：只有我前面说话很冲，最后又单独跟你说『消消气』，你才把话改得客气点，要求和时间别改。要是我在劝别人消消气，就照原话打。”</span><span class="en">“Hey Buddy, remember: when I end a blunt message with ‘Buddy, chill’, make it polite and keep the ask and the deadline. If I’m telling someone else to chill, type it as is.”</span></blockquote>
+    </div>
+    <div class="pair" data-reveal>
+      <article class="pair__card" data-pair="0">
+        <p class="pair__label"><span class="dot dot--amber"></span><span class="zh">说给 Buddy 听</span><span class="en">Said to Buddy</span></p>
+        <p class="pair__said"><span class="zh">第五版了还改？周五晚上十点才说，早干嘛去了！要改就一次性说清楚，周一之前别想要。<mark>消消气。</mark></span><span class="en">A fifth round of changes? At ten on a Friday night? Where was this last week! Send me everything at once, and you’ll get it Monday, not before. <mark>Buddy, chill.</mark></span></p>
+        <div class="pair__arrow"></div>
+        <p class="pair__typed"><span class="zh">这已经是第五版了，周五晚上十点才收到新的修改意见，时间上确实有些紧张。以后麻烦尽量提前告知，如果还需要修改，也请一次性把修改要求说清楚。周一之前没办法交付，还请理解。</span><span class="en">Since it’s already 10 on Friday night, could you send me all the changes in one go? I’ll get everything back to you on Monday. In the future, it would be helpful to get feedback a little earlier.</span></p>
+      </article>
+      <article class="pair__card" data-pair="1">
+        <p class="pair__label"><span class="dot dot--mint"></span><span class="zh">说给同事听</span><span class="en">Said to a coworker</span></p>
+        <p class="pair__said"><span class="zh">别理他，甲方就这样，喝杯奶茶<mark class="plain">消消气</mark>。</span><span class="en">Ignore him, clients are like that. Grab a coffee and <mark class="plain">chill</mark>.</span></p>
+        <div class="pair__arrow"></div>
+        <p class="pair__typed"><span class="zh">别理他，甲方就这样，喝杯奶茶消消气。</span><span class="en">Ignore him. Clients are like that. Grab a coffee and chill.</span></p>
+        <p class="pair__kept"><span class="zh">照原话打</span><span class="en">Typed as said</span></p>
+      </article>
+    </div>
+    <p class="fine center"><span class="zh">两段都来自真实试录：同一条规则，只改写了第一段。</span><span class="en">Both come from a real test run: one rule, and only the first one changed.</span></p>
+  </section>
+
+  <!-- Ideas, then the visitor's own. -->
+  <section class="block block--wide" id="ideas">
+    <div class="block__head" data-reveal>
+      <p class="eyebrow"><span class="zh">规则由你发明</span><span class="en">Your rules</span></p>
+      <h2><span class="zh">你想教它什么？</span><span class="en">What would you teach it?</span></h2>
+      <p class="sub"><span class="zh">口令、要怎么改，都由你说了算。一个词、一个暗号，甚至一个响指都行。</span><span class="en">The trigger and what it does are up to you: a word, a code phrase, even a snap.</span></p>
+    </div>
+    <div class="marquee" data-marquee>
+      <div class="marquee__row" data-row="0"></div>
+      <div class="marquee__row marquee__row--rev" data-row="1"></div>
+    </div>
+    <div class="maker" data-maker data-reveal>
+      <div class="maker__fields">
+        <label><span class="zh">当我说</span><span class="en">When I say</span>
+          <input data-trigger maxlength="24" autocomplete="off">
+        </label>
+        <label><span class="zh">就</span><span class="en">then</span>
+          <input data-effect maxlength="60" autocomplete="off">
+        </label>
+      </div>
+      <div class="maker__out">
+        <p class="maker__say-label"><span class="zh">对 Buddy 说这句</span><span class="en">Say this to Buddy</span></p>
+        <p class="maker__say" data-say></p>
+        <div class="rulecard rulecard--live" data-live-card></div>
+        <button class="btn btn--ghost btn--small" type="button" data-copy><span class="zh">复制这句话</span><span class="en">Copy the line</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Trust. -->
+  <section class="block" id="trust">
+    <div class="block__head" data-reveal>
+      <p class="eyebrow"><span class="zh">你说了算</span><span class="en">You decide</span></p>
+      <h2><span class="zh">聪明，但不越界。</span><span class="en">Clever, and it stays in its lane.</span></h2>
+    </div>
+    <div class="tiles" data-reveal>
+      <article class="tile">
+        <div class="tile__art tile__art--key"><span class="mini-key">⌥</span><span class="mini-wave"><i></i><i></i><i></i><i></i></span></div>
+        <h3><span class="zh">只在你按住时听</span><span class="en">Listens only while you hold the key</span></h3>
+        <p><span class="zh">没有唤醒词，也不在后台监听。松开按键，这一段才交给它。</span><span class="en">No wake word, no background listening. It gets the recording when you let go.</span></p>
+      </article>
+      <article class="tile">
+        <div class="tile__art tile__art--check"><span class="mini-card"><i></i><i></i><b>✓</b></span></div>
+        <h3><span class="zh">先给你看，再保存</span><span class="en">Shows you before it saves</span></h3>
+        <p><span class="zh">教规则的话不会打进输入框。每一次新增、修改、删除都要你点头。</span><span class="en">Teaching never types into the field. Every new, changed or forgotten rule waits for your OK.</span></p>
+      </article>
+      <article class="tile">
+        <div class="tile__art tile__art--file"><pre>buddy-rules.json
+[
+  "<span class="zh">以「写成英文」收尾时…</span><span class="en">When I end with “in English”…</span>",
+  "<span class="zh">只有对我说「消消气」时…</span><span class="en">When I say “Buddy, chill”…</span>"
+]</pre></div>
+        <h3><span class="zh">全部摊开</span><span class="en">Nothing hidden</span></h3>
+        <p><span class="zh">规则是纯文本，最多 24 条。Buddy 自己的提示词也能看能改，连口令都能换。</span><span class="en">Rules are plain text, up to 24. Buddy’s own prompt is yours to read and edit, trigger word included.</span></p>
+      </article>
+      <article class="tile">
+        <div class="tile__art tile__art--lane"><span class="lane-ok">Aa</span><span class="lane-no">↗</span></div>
+        <h3><span class="zh">只改文字</span><span class="en">It only changes the words</span></h3>
+        <p><span class="zh">它决定打出什么字，但从不替你发消息、跑命令。发送永远是你按的。</span><span class="en">It decides what gets typed. It never sends messages or runs commands for you.</span></p>
+      </article>
+    </div>
+  </section>
+
+  <!-- The dictation underneath. -->
+  <section class="block" id="basics">
+    <div class="block__head" data-reveal>
+      <p class="eyebrow"><span class="zh">底子</span><span class="en">Underneath</span></p>
+      <h2><span class="zh">不叫 Buddy 的时候，<br>它也是很好的听写。</span><span class="en">When you don’t call Buddy,<br>it’s still great dictation.</span></h2>
+    </div>
+    <div class="basics" data-reveal>
+      <article>
+        <h3><span class="zh">三种听法</span><span class="en">Three ways to listen</span></h3>
+        <ul class="ways">
+          <li><b>VoiceBuddy Cloud</b><span class="zh">默认，边说边出字</span><span class="en">The default, with words as you speak</span></li>
+          <li><b>GPT</b><span class="zh">用你的 ChatGPT 账号，Buddy 靠它</span><span class="en">Your ChatGPT account; Buddy runs on it</span></li>
+          <li><b><span class="zh">本地模型</span><span class="en">Local model</span></b><span class="zh">声音不出这台 Mac</span><span class="en">Audio never leaves your Mac</span></li>
+        </ul>
+      </article>
+      <article>
+        <h3><span class="zh">鼠标侧键也行</span><span class="en">Even a mouse button</span></h3>
+        <p><span class="zh">任意键盘键或鼠标侧键都能当听写键，有线无线都一样。</span><span class="en">Any key or mouse side button can be your dictation key, wired or wireless.</span></p>
+        <div class="mouse" aria-hidden="true"><span class="mouse__btn"></span></div>
+      </article>
+      <article>
+        <h3><span class="zh">命令行和助手</span><span class="en">For the command line</span></h3>
+        <pre class="term"><span class="term__p">$</span> voicebuddy transcribe memo.m4a
+<span class="term__dim">VoiceBuddy is sending memo.m4a to VoiceBuddy Cloud.</span>
+<span class="term__p">$</span> voicebuddy speech use gpt</pre>
+        <p><span class="zh">编程助手读 <a href="/skill.md">skill.md</a> 就会用。</span><span class="en">Coding agents learn it from <a href="/skill.md">skill.md</a>.</span></p>
+      </article>
+    </div>
+  </section>
+
+  <!-- iPhone. -->
+  <section class="block iphone" id="iphone">
+    <div class="iphone__copy" data-reveal>
+      <p class="eyebrow"><span class="zh">iPhone</span><span class="en">iPhone</span></p>
+      <h2><span class="zh">键盘里也有 Buddy。</span><span class="en">Buddy in your keyboard.</span></h2>
+      <p class="sub"><span class="zh">在任何 App 的输入框里按住说话，规则同样要你确认。操作按钮按一下开始，再按一下复制。</span><span class="en">Hold to talk in any app’s text field; rules still wait for your OK. Press the Action Button once to start and again to copy.</span></p>
+      <a class="btn btn--ghost" href="#iphone" aria-disabled="true" data-testflight><span class="zh">即将推出</span><span class="en">Coming soon</span></a>
+    </div>
+    <div class="phone" data-reveal aria-hidden="true">
+      <div class="phone__screen">
+        <div class="phone__bubble phone__bubble--them"><span class="zh">修好了吗？</span><span class="en">Is it fixed?</span></div>
+        <div class="phone__bubble phone__bubble--me">This issue is fixed now — could you take another look?</div>
+        <div class="phone__card">
+          <p class="phone__card-title"><img src="icon.svg" alt="" width="16" height="16"><span class="zh">新规则</span><span class="en">New rule</span></p>
+          <p><span class="zh">以“写成英文”收尾时，把前面的话翻成地道的英文，只保留译文。</span><span class="en">When I end with “in English”, translate what came before into natural English and keep only that.</span></p>
+          <div class="phone__btns"><span><span class="zh">取消</span><span class="en">Cancel</span></span><span class="dark"><span class="zh">保存</span><span class="en">Save</span></span></div>
+        </div>
+        <div class="phone__keys"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Last call. -->
+  <section class="finale" data-reveal>
+    <div class="finale__buddy" data-buddy></div>
+    <h2><span class="zh">教它一句只有你会说的话。</span><span class="en">Teach it something only you would say.</span></h2>
+    <div class="cta">
+      <a class="btn btn--primary btn--big" href="/download/mac"><span class="zh">下载 Mac 版</span><span class="en">Download for Mac</span></a>
+      <a class="btn btn--ghost btn--big" href="/download/windows"><span class="zh">下载 Windows 版</span><span class="en">Download for Windows</span></a>
+    </div>
+    <p class="fine"><span class="zh">Buddy 需要连接 GPT（用你的 ChatGPT 账号，在 Codex 登录）。录音和规则会发给 OpenAI。</span><span class="en">Buddy needs GPT, through your ChatGPT account signed in to Codex. Recordings and rules go to OpenAI.</span></p>
+  </section>
+</main>
+
+<footer class="foot">
+  <span><span class="zh">基于 Anomaly 的 <a href="https://github.com/anomalyco/hex">Hex</a> · MIT</span><span class="en">Built on <a href="https://github.com/anomalyco/hex">Hex</a> by Anomaly · MIT</span></span>
+  <nav>
+    <a href="/privacy"><span class="zh">隐私</span><span class="en">Privacy</span></a>
+    <a href="https://github.com/junyudev/superhex/releases"><span class="zh">版本</span><span class="en">Releases</span></a>
+    <a href="/skill.md">skill.md</a>
+  </nav>
+</footer>
+
+<script src="snaps.js"></script>
+<script src="next.js"></script>
+</body>
+</html>

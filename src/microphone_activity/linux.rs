@@ -261,9 +261,9 @@ impl Graph {
 /// The names Hex gives its own PipeWire nodes: its ALSA streams (`hex`), Hex
 /// Microphone's `pw-cat` playback (`hex_microphone`), and the meeting
 /// monitors (`hex-meeting-system-audio`, and one numbered node per target).
-const HEX_ALSA_STREAM: &str = "hex";
-const HEX_MICROPHONE_NODE: &str = "hex_microphone";
-const MEETING_MONITOR_NODE: &str = "hex-meeting-system-audio";
+const HEX_ALSA_STREAM: &str = "voicebuddy";
+const HEX_MICROPHONE_NODE: &str = "voicebuddy_microphone";
+const MEETING_MONITOR_NODE: &str = "voicebuddy-meeting-system-audio";
 
 /// Whether `name` is exactly one of Hex's own PipeWire node names. A third-
 /// party app whose name merely starts with `hex-` or `hex_` is not Hex.
@@ -542,7 +542,7 @@ mod tests {
             node(
                 5,
                 "running",
-                json!({"media.class": "Stream/Input/Audio", "application.process.binary": "hex",
+                json!({"media.class": "Stream/Input/Audio", "application.process.binary": "voicebuddy",
                        "application.process.id": 7}),
             ),
             // Properties only on the client.
@@ -676,7 +676,7 @@ mod tests {
             node(
                 17,
                 "running",
-                json!({"media.class": "Stream/Output/Audio", "application.process.binary": "hex",
+                json!({"media.class": "Stream/Output/Audio", "application.process.binary": "voicebuddy",
                        "application.process.id": 7}),
             ),
         ] {
@@ -715,8 +715,8 @@ mod tests {
             node(
                 1,
                 "running",
-                json!({"media.class": "Stream/Output/Audio", "application.process.binary": "hex",
-                       "application.process.id": 7, "node.name": "hex"}),
+                json!({"media.class": "Stream/Output/Audio", "application.process.binary": "voicebuddy",
+                       "application.process.id": 7, "node.name": "voicebuddy"}),
             ),
             // Hex Microphone's `pw-cat` playback: a child of Hex that also
             // carries one of its names.
@@ -724,8 +724,8 @@ mod tests {
                 2,
                 "running",
                 json!({"media.class": "Stream/Output/Audio", "application.process.binary": "pw-cat",
-                       "application.process.id": 77, "application.name": "Hex",
-                       "node.name": "hex_microphone"}),
+                       "application.process.id": 77, "application.name": "VoiceBuddy",
+                       "node.name": "voicebuddy_microphone"}),
             ),
             // Another child of Hex, known only by its process tree.
             node(
@@ -769,18 +769,18 @@ mod tests {
         );
         // The numbered meeting monitors are Hex's, the bare name too.
         for name in [
-            "hex-meeting-system-audio",
-            "hex-meeting-system-audio-3",
-            "hex_microphone",
-            "hex",
+            "voicebuddy-meeting-system-audio",
+            "voicebuddy-meeting-system-audio-3",
+            "voicebuddy_microphone",
+            "voicebuddy",
         ] {
             assert!(is_hex_node_name(name), "{name}");
         }
         for name in [
             "hex-player",
             "hex_",
-            "hex-meeting-system-audiox",
-            "hex-meeting-system-audio-",
+            "voicebuddy-meeting-system-audiox",
+            "voicebuddy-meeting-system-audio-",
         ] {
             assert!(!is_hex_node_name(name), "{name}");
         }

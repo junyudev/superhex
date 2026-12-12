@@ -179,7 +179,7 @@ struct ContentView: View {
     private var standaloneView: some View {
         NavigationStack(path: $settingsPath) {
             homeView
-                .navigationTitle("Hex")
+                .navigationTitle("VoiceBuddy")
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: SettingsPage.self) { page in
                     settingsPage(page)
@@ -416,47 +416,10 @@ struct ContentView: View {
                 }
             }
 
-            // The privacy policy link App Review 5.1.1(i) asks for, with support and the
-            // licence notices.
             SettingsCard {
-                Button {
-                    SafariSheet.present(HexLinks.privacyPolicy)
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Privacy policy"), icon: "hand.raised", trailingIcon: "arrow.up.right")
+                Link(destination: URL(string: "https://github.com/junyudev/superhex")!) {
+                    SettingsLinkLabel(title: "VoiceBuddy", icon: "chevron.left.forwardslash.chevron.right", trailingIcon: "arrow.up.right")
                 }
-                .buttonStyle(.plain)
-
-                SettingsDivider(leading: 50)
-
-                Button {
-                    SafariSheet.present(HexLinks.support)
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Support"), icon: "questionmark.circle", trailingIcon: "arrow.up.right")
-                }
-                .buttonStyle(.plain)
-
-                // Absent in a build without a report key (FeedbackRow).
-                FeedbackRow(screen: "Home", dictation: dictation, divider: true)
-
-                SettingsDivider(leading: 50)
-
-                Button {
-                    openURL(HexLinks.appStoreReview)
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Rate Hex on the App Store"), icon: "star", trailingIcon: "arrow.up.right")
-                }
-                .buttonStyle(.plain)
-
-                SettingsDivider(leading: 50)
-
-                // Desktop Hex, beside the App Store row, so iPhone users find the Mac,
-                // Windows and Linux app and its Meetings.
-                Button {
-                    openURL(HexLinks.site)
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Hex for Mac, Windows & Linux"), icon: "desktopcomputer", trailingIcon: "arrow.up.right")
-                }
-                .buttonStyle(.plain)
 
                 SettingsDivider(leading: 50)
 
@@ -504,7 +467,8 @@ struct ContentView: View {
                 color: showRecordingPill ? HexTheme.warmPearl : HexTheme.textBase
             )
 
-            Text("Hex")
+            Text("VoiceBuddy")
+                .lineLimit(1).minimumScaleFactor(0.8)
                 .font(.title3.weight(.semibold))
                 .tracking(-0.2)
                 .foregroundStyle(HexTheme.textBase)
@@ -770,7 +734,7 @@ struct ContentView: View {
                             color: showRecordingControls ? HexTheme.warmPearl : HexTheme.textBase
                         )
 
-                        Text("Hex")
+                        Text("VoiceBuddy")
                             .font(.title3.weight(.semibold))
                             .tracking(-0.2)
                             .foregroundStyle(HexTheme.textBase)

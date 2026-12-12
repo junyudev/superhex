@@ -239,8 +239,8 @@ pub(crate) struct OutputProcess {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn is_hex_bundle(bundle_id: &str) -> bool {
     let bundle_id = bundle_id.to_ascii_lowercase();
-    bundle_id == "anomaly.hex"
-        || bundle_id == "anomaly.hex.test"
+    bundle_id == "app.jyu.voicebuddy"
+        || bundle_id == "app.jyu.voicebuddy.test"
         || crate::desktop::onboarding::LEGACY_MAC_BUNDLE_IDS
             .iter()
             .any(|legacy| legacy.eq_ignore_ascii_case(&bundle_id))
@@ -1332,8 +1332,13 @@ mod tests {
             process(12, "com.google.Chrome.helper", "com.google.Chrome", false),
             process(20, "com.apple.Music", "com.apple.Music", true),
             // Hex's own audio never joins a tap, even naming a retired build.
-            process(30, "anomaly.hex", "anomaly.hex", true),
-            process(31, "com.kitlangton.hex2", "com.kitlangton.hex2", true),
+            process(30, "app.jyu.voicebuddy", "app.jyu.voicebuddy", true),
+            process(
+                31,
+                "app.jyu.voicebuddy.test",
+                "app.jyu.voicebuddy.test",
+                true,
+            ),
         ];
         assert_eq!(
             app_process_objects("com.google.Chrome", &processes),
@@ -1350,8 +1355,8 @@ mod tests {
             [21]
         );
         assert!(app_process_objects("com.apple.Safari", &processes).is_empty());
-        assert!(app_process_objects("anomaly.hex", &processes).is_empty());
-        assert!(app_process_objects("com.kitlangton.hex2", &processes).is_empty());
+        assert!(app_process_objects("app.jyu.voicebuddy", &processes).is_empty());
+        assert!(app_process_objects("app.jyu.voicebuddy.test", &processes).is_empty());
         // Reading the same processes in another order is not a change, so
         // the tap is not rebuilt for it.
         let reordered = processes.iter().rev().cloned().collect::<Vec<_>>();
@@ -1398,11 +1403,9 @@ mod tests {
     #[test]
     fn hex_is_never_an_app_a_meeting_records() {
         for bundle_id in [
-            "anomaly.hex",
-            "anomaly.hex.test",
-            "COM.KITLANGTON.HEX2",
-            "com.kitlangton.Hex",
-            "com.kitlangton.Hex.debug",
+            "app.jyu.voicebuddy",
+            "app.jyu.voicebuddy.test",
+            "IO.GITHUB.JUNYUDEV.VOICEBUDDY",
         ] {
             assert!(is_hex_bundle(bundle_id), "{bundle_id}");
         }
@@ -1486,7 +1489,7 @@ mod tests {
             Some("Mail Graphics and Media")
         ));
         assert!(!browser_bundle("com.spotify.client", None));
-        assert!(!browser_bundle("com.kitlangton.hex2", None));
+        assert!(!browser_bundle("app.jyu.voicebuddy.test", None));
     }
 
     #[test]
@@ -1621,7 +1624,7 @@ mod tests {
                 Some("app.zen-browser.zen"),
                 true,
             ),
-            ("anomaly.hex", "Hex", None, false),
+            ("app.jyu.voicebuddy", "VoiceBuddy", None, false),
             ("zoom", "Zoom", Some("us.zoom.xos"), false),
             (
                 "ms-teams.exe",

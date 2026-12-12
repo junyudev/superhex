@@ -169,7 +169,7 @@ pub fn stage(file: &Path, version: &str) -> Result<Staged> {
         .open(support.join("updates").join("update.lock"))?;
     lock.try_lock_exclusive()
         .wrap_err("another Linux update is already in progress")?;
-    let staging = support.join("updates").join("hex.staging");
+    let staging = support.join("updates").join("voicebuddy.staging");
     let _ = fs::remove_file(&staging);
     fs::copy(file, &staging)?;
     let activation =
@@ -216,8 +216,8 @@ fn activate(support: &Path, version: &str, staging: &Path) -> Result<PathBuf> {
     fs::create_dir_all(&version_dir)?;
     fs::set_permissions(&versions, fs::Permissions::from_mode(0o700))?;
     fs::set_permissions(&version_dir, fs::Permissions::from_mode(0o700))?;
-    let executable = version_dir.join("hex");
-    let staged = version_dir.join(".hex.partial");
+    let executable = version_dir.join("voicebuddy");
+    let staged = version_dir.join(".voicebuddy.partial");
     let _ = fs::remove_file(&staged);
     fs::rename(staging, &staged)?;
     fs::set_permissions(&staged, fs::Permissions::from_mode(0o755))?;
@@ -246,7 +246,7 @@ fn activate(support: &Path, version: &str, staging: &Path) -> Result<PathBuf> {
             tracing::warn!(%error, path = %entry.path().display(), "could not prune an old Hex version");
         }
     }
-    Ok(current.join("hex"))
+    Ok(current.join("voicebuddy"))
 }
 
 #[cfg(test)]
@@ -307,16 +307,19 @@ mod tests {
         let root = std::env::temp_dir().join(format!("hex-linux-activate-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("versions/1.0.0")).unwrap();
-        fs::write(root.join("versions/1.0.0/hex"), b"old").unwrap();
+        fs::write(root.join("versions/1.0.0/voicebuddy"), b"old").unwrap();
         fs::create_dir_all(root.join("versions/0.9.0")).unwrap();
-        fs::write(root.join("versions/0.9.0/hex"), b"older").unwrap();
+        fs::write(root.join("versions/0.9.0/voicebuddy"), b"older").unwrap();
         symlink("versions/1.0.0", root.join("current")).unwrap();
-        let staging = root.join("hex.staging");
+        let staging = root.join("voicebuddy.staging");
         fs::write(&staging, b"new").unwrap();
 
         let executable = activate(&root, "1.1.0", &staging).unwrap();
         assert_eq!(fs::read(executable).unwrap(), b"new");
-        assert_eq!(fs::read(root.join("versions/1.0.0/hex")).unwrap(), b"old");
+        assert_eq!(
+            fs::read(root.join("versions/1.0.0/voicebuddy")).unwrap(),
+            b"old"
+        );
         assert!(!root.join("versions/0.9.0").exists());
         let _ = fs::remove_dir_all(root);
     }
@@ -327,19 +330,19 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         let running = root.join("versions").join(crate::VERSION);
         fs::create_dir_all(&running).unwrap();
-        fs::write(running.join("hex"), b"running").unwrap();
+        fs::write(running.join("voicebuddy"), b"running").unwrap();
         symlink(
             Path::new("versions").join(crate::VERSION),
             root.join("current"),
         )
         .unwrap();
         for (version, bytes) in [("1.1.0", b"first"), ("1.2.0", b"newer")] {
-            let staging = root.join("hex.staging");
+            let staging = root.join("voicebuddy.staging");
             fs::write(&staging, bytes).unwrap();
             activate(&root, version, &staging).unwrap();
         }
-        assert_eq!(fs::read(root.join("current/hex")).unwrap(), b"newer");
-        assert_eq!(fs::read(running.join("hex")).unwrap(), b"running");
+        assert_eq!(fs::read(root.join("current/voicebuddy")).unwrap(), b"newer");
+        assert_eq!(fs::read(running.join("voicebuddy")).unwrap(), b"running");
         let _ = fs::remove_dir_all(root);
     }
 }

@@ -50,7 +50,7 @@ pub(super) fn run(
     match command(action, print, raw, mic) {
         Ok(command) => send(command, output),
         Err(error) => {
-            eprintln!("hex: {}", error.message);
+            eprintln!("voicebuddy: {}", crate::brand::text(&error.message));
             2
         }
     }

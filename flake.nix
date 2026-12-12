@@ -1,5 +1,5 @@
 {
-  description = "HEX local-first voice dictation";
+  description = "VoiceBuddy local-first voice dictation";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -23,7 +23,7 @@
       packages = forSystems (
         pkgs:
         let
-          hex = pkgs.callPackage ./nix/package.nix { };
+          hex = pkgs.callPackage ./nix/package.nix { commit = self.rev or ""; };
         in
         {
           inherit hex;
@@ -32,7 +32,7 @@
       );
 
       overlays.default = final: _prev: {
-        hex = final.callPackage ./nix/package.nix { };
+        hex = final.callPackage ./nix/package.nix { commit = self.rev or ""; };
       };
 
       nixosModules.hex =

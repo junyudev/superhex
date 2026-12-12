@@ -248,6 +248,10 @@ fn primary_subtag(tag: &str) -> Option<String> {
 /// Translate one UI string. Returns the input unchanged for English or for
 /// strings missing from the table, so dynamic values pass through safely.
 pub(crate) fn tr(english: &str) -> &str {
+    crate::brand::label(translate(english))
+}
+
+fn translate(english: &str) -> &str {
     let column = current();
     if column == ENGLISH {
         return english;
@@ -275,7 +279,7 @@ pub(crate) fn tr(english: &str) -> &str {
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn menu_label(english_title: &str, translated: &str) -> String {
     if current() == ENGLISH {
-        return english_title.into();
+        return crate::brand::label(english_title).into();
     }
     match english_title.strip_suffix('…') {
         Some(_) if !translated.ends_with('…') => format!("{translated}…"),

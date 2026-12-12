@@ -269,7 +269,7 @@ pub(super) fn run_sink_supervisor() {
         if create_status != 0 || proc_id.is_null() {
             tracing::warn!(
                 status = create_status,
-                "failed to create Hex Microphone sink IOProc; retrying"
+                "failed to create VoiceBuddy Microphone sink IOProc; retrying"
             );
             thread::sleep(Duration::from_millis(500));
             continue;
@@ -280,7 +280,7 @@ pub(super) fn run_sink_supervisor() {
             let _ = unsafe { AudioDeviceDestroyIOProcID(sink_id, proc_id) };
             tracing::warn!(
                 status = start_status,
-                "failed to start Hex Microphone sink IOProc; retrying"
+                "failed to start VoiceBuddy Microphone sink IOProc; retrying"
             );
             thread::sleep(Duration::from_millis(500));
             continue;
@@ -290,7 +290,7 @@ pub(super) fn run_sink_supervisor() {
         tracing::info!(
             device_id = sink_id,
             mode = cfg.mode.id(),
-            "Hex Microphone virtual sink streaming started"
+            "VoiceBuddy Microphone virtual sink streaming started"
         );
 
         let started = CAPTURE_RING.counters();
@@ -313,7 +313,7 @@ pub(super) fn run_sink_supervisor() {
                         underflows = now.0 - reported.0,
                         overflows = now.1 - reported.1,
                         interval_s = RING_REPORT_INTERVAL.as_secs(),
-                        "Hex Microphone ring glitched"
+                        "VoiceBuddy Microphone ring glitched"
                     );
                 }
                 reported = now;
@@ -329,7 +329,7 @@ pub(super) fn run_sink_supervisor() {
             device_id = sink_id,
             underflows = stopped.0 - started.0,
             overflows = stopped.1 - started.1,
-            "Hex Microphone virtual sink stopped"
+            "VoiceBuddy Microphone virtual sink stopped"
         );
     }
 }

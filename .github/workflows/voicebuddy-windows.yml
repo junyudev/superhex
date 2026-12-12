@@ -1,0 +1,93 @@
+name: VoiceBuddy Windows
+
+# Builds VoiceBuddy's unsigned Windows release of app/version.txt at the
+# dispatched commit: voicebuddy.exe and voicebuddy.com for x64 and ARM64, each
+# wrapped in its Setup.exe (packaging/windows/hex.iss). scripts/publish-release.sh
+# publishes the `voicebuddy-windows-*` artifacts (docs/features/release.md).
+# Repository code runs here, so there are no secrets.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            label: x64
+            runner: windows-latest
+          - arch: aarch64
+            label: arm64
+            runner: windows-11-arm
+    env:
+      HEX_BUILD_CHANNEL: stable
+      HEX_LOCAL_BUILD: "0"
+      HEX_WINDOWS_ARCH: ${{ matrix.arch }}
+    steps:
+      # In a subdirectory: the Vulkan SDK installs into the workspace, and a
+      # release build needs a clean tree.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.arch }}-pc-windows-msvc
+      - name: Install the Vulkan SDK
+        if: matrix.arch == 'x86_64'
+        uses: humbletim/install-vulkan-sdk@30ba978f977e81b72d091fc8888feb1fb26f9aff # v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+      - name: Install SPIRV-Headers for the Vulkan backend
+        if: matrix.arch == 'x86_64'
+        shell: pwsh
+        run: |
+          vcpkg install spirv-headers:x64-windows
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg install spirv-headers failed" }
+          $prefix = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" -replace '\\','/'
+          $combined = if ($env:CMAKE_PREFIX_PATH) { "$prefix;$env:CMAKE_PREFIX_PATH" } else { $prefix }
+          Add-Content $env:GITHUB_ENV "CMAKE_PREFIX_PATH=$combined"
+      - name: Configure clang-cl for ARM64
+        if: matrix.arch == 'aarch64'
+        shell: pwsh
+        run: |
+          @(
+            "CMAKE_C_COMPILER=clang-cl",
+            "CMAKE_CXX_COMPILER=clang-cl",
+            "CMAKE_C_COMPILER_TARGET=aarch64-pc-windows-msvc",
+            "CMAKE_CXX_COMPILER_TARGET=aarch64-pc-windows-msvc",
+            "CL=/EHsc"
+          ) | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Build
+        shell: bash
+        run: |
+          # Git Bash would rewrite CL=/EHsc into a path that clang-cl reads as
+          # a second source file.
+          export MSYS2_ENV_CONV_EXCL=CL
+          export HEX_RELEASE_DIST="$(cygpath -u "$RUNNER_TEMP")/dist"
+          source/scripts/build-windows.sh
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = (Get-Content source/app/version.txt -Raw).Trim()
+          $dist = "$env:RUNNER_TEMP/dist"
+          $installers = "$env:RUNNER_TEMP/installers"
+          source/scripts/build-windows-installer.ps1 `
+            -Executable "$dist/voicebuddy-$version-windows-${{ matrix.label }}.exe" `
+            -Console "$dist/voicebuddy-$version-windows-${{ matrix.label }}.com" `
+            -Version $version -Arch ${{ matrix.arch }} -OutDir $installers
+          Copy-Item "$installers/voicebuddy-setup-$version-windows-${{ matrix.label }}.exe" $dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: voicebuddy-windows-${{ matrix.label }}
+          path: ${{ runner.temp }}/dist
+          if-no-files-found: error

@@ -38,16 +38,16 @@ const stop = async (child: ChildProcessWithoutNullStreams, timeoutMs: number): P
   try {
     child.kill("SIGTERM")
   } catch (cause) {
-    throw new HexError("shutdown-failed", "Could not terminate the embedded HEX service", { cause })
+    throw new HexError("shutdown-failed", "Could not terminate the embedded VoiceBuddy service", { cause })
   }
   if (await waitForExit(child, 1_000)) return
   try {
     child.kill("SIGKILL")
   } catch (cause) {
-    throw new HexError("shutdown-failed", "Could not kill the embedded HEX service", { cause })
+    throw new HexError("shutdown-failed", "Could not kill the embedded VoiceBuddy service", { cause })
   }
   if (!await waitForExit(child, 1_000)) {
-    throw new HexError("shutdown-failed", "Embedded HEX remained alive after SIGKILL")
+    throw new HexError("shutdown-failed", "Embedded VoiceBuddy remained alive after SIGKILL")
   }
 }
 
@@ -74,7 +74,7 @@ const readHandshake = (
   const onData = (chunk: Buffer) => {
     buffer = Buffer.concat([buffer, chunk])
     if (buffer.length > MAX_HANDSHAKE_BYTES) {
-      finish({ error: new HexError("invalid-handshake", "HEX startup handshake exceeded its byte limit") })
+      finish({ error: new HexError("invalid-handshake", "VoiceBuddy startup handshake exceeded its byte limit") })
       return
     }
     const newline = buffer.indexOf(0x0a)
@@ -84,22 +84,22 @@ const readHandshake = (
     stderr = `${stderr}${chunk.toString("utf8")}`.slice(-MAX_STDERR_BYTES)
   }
   const onError = (cause: Error) => {
-    finish({ error: new HexError("startup-failed", "Could not start the HEX helper", { cause }) })
+    finish({ error: new HexError("startup-failed", "Could not start the VoiceBuddy helper", { cause }) })
   }
   const onExit = (code: number | null, exitSignal: NodeJS.Signals | null) => {
     const detail = stderr.trim()
     finish({
       error: new HexError(
         "service-exited",
-        `HEX exited before becoming ready (${code ?? exitSignal ?? "unknown"})${detail ? `: ${detail}` : ""}`,
+        `VoiceBuddy exited before becoming ready (${code ?? exitSignal ?? "unknown"})${detail ? `: ${detail}` : ""}`,
       ),
     })
   }
   const onAbort = () => {
-    finish({ error: new HexError("cancelled", "HEX startup was cancelled", { cause: signal?.reason }) })
+    finish({ error: new HexError("cancelled", "VoiceBuddy startup was cancelled", { cause: signal?.reason }) })
   }
   const timeout = setTimeout(() => {
-    finish({ error: new HexError("startup-timeout", `HEX did not become ready within ${timeoutMs}ms`) })
+    finish({ error: new HexError("startup-timeout", `VoiceBuddy did not become ready within ${timeoutMs}ms`) })
   }, timeoutMs)
   child.stdout.on("data", onData)
   child.stderr.on("data", onStderr)
@@ -111,7 +111,7 @@ const readHandshake = (
 
 export const startHost = async (options: Omit<CreateOptions, "model"> = {}): Promise<HexHost> => {
   if (options.signal?.aborted) {
-    throw new HexError("cancelled", "HEX startup was cancelled", { cause: options.signal.reason })
+    throw new HexError("cancelled", "VoiceBuddy startup was cancelled", { cause: options.signal.reason })
   }
   const [executable, ...arguments_] = resolveCommand(options)
   const child = spawn(executable, arguments_, {
@@ -123,7 +123,7 @@ export const startHost = async (options: Omit<CreateOptions, "model"> = {}): Pro
   let closed: Promise<void> | undefined
   const close = (): Promise<void> => {
     closed ??= (async () => {
-      lifetime.abort(new HexError("service-exited", "HEX host closed"))
+      lifetime.abort(new HexError("service-exited", "VoiceBuddy host closed"))
       await stop(child, options.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS)
     })()
     return closed
@@ -132,18 +132,18 @@ export const startHost = async (options: Omit<CreateOptions, "model"> = {}): Pro
     const line = await readHandshake(child, options.startupTimeoutMs ?? DEFAULT_STARTUP_TIMEOUT_MS, options.signal)
     const endpoint = decodeEndpoint(line)
     if (endpoint.pid !== child.pid) {
-      throw new HexError("invalid-handshake", "HEX reported a different process identifier")
+      throw new HexError("invalid-handshake", "VoiceBuddy reported a different process identifier")
     }
     child.stderr.resume()
     child.stdout.resume()
     child.once("exit", (code, exitSignal) => {
       lifetime.abort(new HexError(
         "service-exited",
-        `Embedded HEX exited (${code ?? exitSignal ?? "unknown"})`,
+        `Embedded VoiceBuddy exited (${code ?? exitSignal ?? "unknown"})`,
       ))
     })
     if (child.exitCode !== null || child.signalCode !== null) {
-      throw new HexError("service-exited", "HEX exited after its startup handshake")
+      throw new HexError("service-exited", "VoiceBuddy exited after its startup handshake")
     }
     const client = makeClient(endpoint, options.fetch ?? globalThis.fetch, lifetime.signal)
     return { pid: endpoint.pid, client, close }
@@ -161,7 +161,7 @@ export const prepareTranscriber = async (host: HexHost, options: TranscriberOpti
       ...(signal === undefined ? {} : { signal }),
       ...(onProgress === undefined ? {} : { onProgress }),
     })
-    if (signal?.aborted) throw new HexError("cancelled", "HEX preparation was cancelled", { cause: signal.reason })
+    if (signal?.aborted) throw new HexError("cancelled", "VoiceBuddy preparation was cancelled", { cause: signal.reason })
   } catch (error) {
     await host.close()
     throw error
@@ -173,14 +173,14 @@ export const prepareTranscriber = async (host: HexHost, options: TranscriberOpti
     close: host.close,
     async transcribe(audio, { signal } = {}) {
       if (signal?.aborted) {
-        throw new HexError("cancelled", "HEX transcription was cancelled", { cause: signal.reason })
+        throw new HexError("cancelled", "VoiceBuddy transcription was cancelled", { cause: signal.reason })
       }
       try {
         const result = await host.client.transcribe({
           audio: { data: audio, contentType: "audio/wav" }, model, language,
           ...(signal === undefined ? {} : { signal }),
         })
-        if (signal?.aborted) throw new HexError("cancelled", "HEX transcription was cancelled", { cause: signal.reason })
+        if (signal?.aborted) throw new HexError("cancelled", "VoiceBuddy transcription was cancelled", { cause: signal.reason })
         return result
       } catch (error) {
         // Socket cancellation alone cannot stop native inference. Wait for its owner to exit.
@@ -207,11 +207,11 @@ export async function create(options: CreateOptions | TranscriberOptions = {}): 
 const defaultSupportDirectory = (): string => {
   switch (process.platform) {
     case "darwin":
-      return join(homedir(), "Library", "Application Support", "hex")
+      return join(homedir(), "Library", "Application Support", "voicebuddy")
     case "win32":
-      return join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "hex")
+      return join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "voicebuddy")
     default:
-      return join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "hex")
+      return join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "voicebuddy")
   }
 }
 
@@ -222,10 +222,10 @@ export const connect = async (options: ConnectOptions = {}): Promise<HexClient> 
   try {
     value = JSON.parse(await readFile(discoveryPath, "utf8"))
   } catch (cause) {
-    throw new HexError("startup-failed", "Could not read the running HEX endpoint", { cause })
+    throw new HexError("startup-failed", "Could not read the running VoiceBuddy endpoint", { cause })
   }
   if (typeof value !== "object" || value === null) {
-    throw new HexError("invalid-handshake", "HEX discovery contained an invalid endpoint")
+    throw new HexError("invalid-handshake", "VoiceBuddy discovery contained an invalid endpoint")
   }
   const input = value as Record<string, unknown>
   const endpoint = decodeEndpointValue({

@@ -1268,7 +1268,7 @@ pub(super) fn command_for_path(path: &str, windows: bool) -> String {
 pub(super) fn hex_command() -> String {
     std::env::current_exe()
         .map(|path| command_for_path(&path.to_string_lossy(), cfg!(target_os = "windows")))
-        .unwrap_or_else(|_| "hex".to_owned())
+        .unwrap_or_else(|_| "voicebuddy".to_owned())
 }
 
 /// Tells a coding agent how to read meeting `id` with this Hex executable.
@@ -1291,14 +1291,14 @@ pub(super) fn agent_prompt(hex: &str, id: &str, title: &str, recording: Option<u
     );
     match recording {
         Some(reached_ms) => format!(
-            "Use my Hex meeting {title:?} as context. It is still recording.\n\n\
+            "Use my VoiceBuddy meeting {title:?} as context. It is still recording.\n\n\
              Read the transcript so far:\n  {hex} meetings show {id} --md\n\n\
              Catch up on what was said since this prompt (the first turn may repeat):\n  \
              {hex} meetings show {id} --from {} --md\n\n{search}",
             meeting::format_duration(reached_ms),
         ),
         None => format!(
-            "Use my Hex meeting {title:?} as context.\n\n\
+            "Use my VoiceBuddy meeting {title:?} as context.\n\n\
              Read its notes and transcript:\n  {hex} meetings show {id} --md\n\n{search}"
         ),
     }

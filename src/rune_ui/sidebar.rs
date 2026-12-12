@@ -262,7 +262,7 @@ pub(super) fn sidebar(ui: &Ui, p: Paint) -> El {
 
 /// Below the navigation, separated by whitespace alone: the version at the
 /// left of its line with a small refresh button at the right edge, then the
-/// OpenCode credit anchored at the foot. A check the person asks for says
+/// Nodex credit anchored at the foot. A check the person asks for says
 /// how it went on a line under the version, so the version never moves;
 /// what the updater is doing on its own (downloading, managed, a package
 /// manager) takes the same line. An available update is the Update button
@@ -425,7 +425,7 @@ fn footer(ui: &Ui, p: Paint) -> El {
         .mt(12.0)
         .gap(FOOTER_GROUP_GAP)
         .child(about)
-        .children(built_with_opencode(p))
+        .child(built_with_nodex(p))
 }
 
 /// The manual update check: a faint refresh glyph as tall as the footer's
@@ -469,54 +469,49 @@ const CHECK_ICON: f32 = 12.0;
 /// group, so each reads as its own without adding a divider line.
 const FOOTER_GROUP_GAP: f32 = 8.0;
 
-/// OpenCode's site: where the credit at the foot of the sidebar goes.
-const OPENCODE_URL: &str = "https://opencode.ai";
+/// Nodex's site: where the credit at the foot of the sidebar goes.
+const NODEX_URL: &str = "https://nodex.jyu.app";
 
-/// The credit at the foot of the sidebar: faint words with OpenCode's name
-/// set in medium weight at muted contrast, wherever a translation puts it.
-/// The whole line is the link, and an organization that locks OpenCode
-/// processing off does not show it at all.
-fn built_with_opencode(p: Paint) -> Option<El> {
-    if crate::policy::Policy::current().locks(crate::policy::Lock::OpenCodeProcessing) {
-        return None;
-    }
+/// The credit at the foot of the sidebar: faint words with Nodex's name set
+/// in medium weight at muted contrast, wherever a translation puts it. The
+/// whole line is the link. It reuses upstream's translated OpenCode credit,
+/// so every language names Nodex without a table of its own.
+fn built_with_nodex(p: Paint) -> El {
     let c = &p.k.c;
-    let words = tr("Built with OpenCode");
-    let name = words.find("OpenCode").map(|start| {
-        rune::Span::new(start, start + "OpenCode".len())
+    let words = tr("Built with OpenCode").replace("OpenCode", "Nodex");
+    let name = words.find("Nodex").map(|start| {
+        rune::Span::new(start, start + "Nodex".len())
             .weight(p.k.ty.small_medium.weight)
             .color(c.text_muted)
     });
-    Some(
-        row()
-            .key("built-with-opencode")
-            .h(FOOTER_LINE)
-            .px(6.0)
-            .center_y()
-            .self_start()
-            .radius(p.k.radius.sm)
-            .role("link")
-            .label(words)
-            .hover(c.hover)
-            .press(c.pressed)
-            .focusable(true)
-            .focus_ring(2.0, -2.0, c.border_focus)
-            .on_press(|ui: &mut Ui| {
-                if ui.live()
-                    && let Err(error) = crate::desktop::opencode_catalog::open_url(OPENCODE_URL)
-                {
-                    ui.error = Some(format!("{error:#}"));
-                }
-            })
-            .child(
-                text(words)
-                    .key("label")
-                    .font(p.k.ty.small)
-                    .color(p.faint())
-                    .spans(Vec::from_iter(name))
-                    .truncate(),
-            ),
-    )
+    row()
+        .key("built-with-nodex")
+        .h(FOOTER_LINE)
+        .px(6.0)
+        .center_y()
+        .self_start()
+        .radius(p.k.radius.sm)
+        .role("link")
+        .label(words.clone())
+        .hover(c.hover)
+        .press(c.pressed)
+        .focusable(true)
+        .focus_ring(2.0, -2.0, c.border_focus)
+        .on_press(|ui: &mut Ui| {
+            if ui.live()
+                && let Err(error) = crate::desktop::opencode_catalog::open_url(NODEX_URL)
+            {
+                ui.error = Some(format!("{error:#}"));
+            }
+        })
+        .child(
+            text(words)
+                .key("label")
+                .font(p.k.ty.small)
+                .color(p.faint())
+                .spans(Vec::from_iter(name))
+                .truncate(),
+        )
 }
 
 /// The version itself links to what changed since this build.

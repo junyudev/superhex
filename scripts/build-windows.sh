@@ -1,16 +1,22 @@
 #!/bin/sh
-# Build one Windows release, dist/hex-<version>-windows-<x64|arm64>.exe (the
-# GUI app) and .com (crates/console, the console entry point installed as
-# hex.com beside it), from Git Bash on Windows: HEX_WINDOWS_ARCH=x86_64
+# Build one Windows release, dist/voicebuddy-<version>-windows-<x64|arm64>.exe
+# (the GUI app) and .com (crates/console, the console entry point installed as
+# voicebuddy.com beside it), from Git Bash on Windows: HEX_WINDOWS_ARCH=x86_64
 # (default; Vulkan SDK required) or aarch64 (clang-cl and Ninja, best on an
-# ARM64 host). CI then Authenticode-signs both and wraps them in the Setup.exe
-# installer; the Release workflow publishes all three
-# (docs/plans/release-service.md).
+# ARM64 host). The VoiceBuddy Windows workflow wraps both in the Setup.exe
+# installer, and scripts/publish-release.sh publishes all three
+# (docs/features/release.md). The binaries report VoiceBuddy's version
+# (app/version.txt, or HEX_VERSION); the crate keeps the Hex version it builds
+# on. HEX_LOCAL_BUILD=0 makes a release that updates itself; it defaults to 1.
 set -eu
 
 script_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 root=${HEX_RELEASE_SOURCE:-$script_root}
-version=${HEX_VERSION:-$(cargo metadata --no-deps --format-version 1 --manifest-path "$root/Cargo.toml" | jq -r '.packages[] | select(.name == "hex") | .version')}
+export HEX_LOCAL_BUILD="${HEX_LOCAL_BUILD:-1}"
+HEX_COMMIT=$(git -C "$root" rev-parse HEAD)
+export HEX_COMMIT
+version=${HEX_VERSION:-$(cat "$root/app/version.txt")}
+export HEX_VERSION="$version"
 dist=${HEX_RELEASE_DIST:-"$root/dist"}
 target_dir=${CARGO_TARGET_DIR:-"$root/target"}
 arch=${HEX_WINDOWS_ARCH:-x86_64}
@@ -24,7 +30,7 @@ case "$arch" in
 esac
 triple="$arch-pc-windows-msvc"
 
-for command in cargo jq; do
+for command in cargo; do
   if ! command -v "$command" >/dev/null 2>&1; then
     echo "Windows builds require $command." >&2
     exit 1
@@ -50,7 +56,6 @@ installer="$root/.github/release/install-windows.ps1"
 installer_windows=$(cygpath -w "$installer" 2>/dev/null || printf '%s' "$installer")
 powershell -NoProfile -Command "[void][ScriptBlock]::Create((Get-Content -Raw '$installer_windows'))"
 
-"$script_root/scripts/set-crate-version.sh" "$root" "$version"
 mkdir -p "$dist"
 # Portable native code: ggml otherwise tunes its CPU kernels to this build
 # machine (for example AVX-512), and the release would crash on older CPUs.
@@ -65,8 +70,8 @@ fi
 # working directory, not from --manifest-path.
 (cd "$root" && TRANSCRIBE_CMAKE_ARGS="$cmake_args" cargo build --locked --release --target "$triple")
 (cd "$root" && cargo build --locked --release --target "$triple" -p hex-console)
-executable="$dist/hex-$version-windows-$label.exe"
-console="$dist/hex-$version-windows-$label.com"
+executable="$dist/voicebuddy-$version-windows-$label.exe"
+console="$dist/voicebuddy-$version-windows-$label.com"
 cp "$target_dir/$triple/release/hex.exe" "$executable"
 cp "$target_dir/$triple/release/hex-console.exe" "$console"
 test "$(head -c 2 "$executable")" = MZ
@@ -76,9 +81,9 @@ test "$(head -c 2 "$console")" = MZ
 # installed.
 if [ "$(uname -m)" = "$arch" ]; then
   pair=$(mktemp -d)
-  cp "$executable" "$pair/hex.exe"
-  cp "$console" "$pair/hex.com"
-  test "$("$pair/hex.com" --version | awk 'NF { value=$NF } END { print value }')" = "$version"
+  cp "$executable" "$pair/voicebuddy.exe"
+  cp "$console" "$pair/voicebuddy.com"
+  test "$("$pair/voicebuddy.com" --version | awk 'NR == 1 {print $2}')" = "$version"
   rm -rf "$pair"
 fi
 echo "$executable"
