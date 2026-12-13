@@ -14,7 +14,8 @@ struct PrivacySettingsPage: View {
             HStack(spacing: 7) {
                 Image(systemName: "lock.fill")
                     .font(.caption.weight(.medium))
-                Text("Everything stays on this iPhone")
+                Text(VoiceBuddyText.value("Local dictation stays on this iPhone. VoiceBuddy Cloud sends audio to its speech service. GPT sends audio, vocabulary, prompts and enabled Buddy rules to OpenAI.",
+                             "本地听写留在 iPhone 上。VoiceBuddy Cloud 会将录音发给其语音服务。GPT 会将录音、自定义词汇、提示词和启用的 Buddy 规则发给 OpenAI。"))
                     .font(.subheadline)
             }
             .foregroundStyle(HexTheme.textMuted)

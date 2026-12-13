@@ -39,7 +39,7 @@ pub(super) enum Command {
         #[arg(last = true)]
         rune_args: Vec<String>,
     },
-    /// Listen and transcribe until interrupted.
+    /// Listen and transcribe with the local model until interrupted.
     Listen {
         /// Capture from this microphone instead of the saved one or the system default.
         #[arg(long)]

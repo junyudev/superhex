@@ -3,6 +3,10 @@
 //! command starts and stops ([`super::embedded`]). Nothing is pasted, saved
 //! to History, or processed, and this process never loads a model.
 //!
+//! It goes where dictation goes ([`super::speech`]): to VoiceBuddy Cloud or
+//! GPT in pieces of a few minutes, which the service hears whole, or to this
+//! computer's model as below.
+//!
 //! A file of any length is read in pieces of at most 30 s
 //! ([`crate::transcription::pieces`]) and their text is joined with one space:
 //! a piece that short can run on the running Hex's dictation engine's loaded
@@ -16,6 +20,7 @@ use serde::Deserialize;
 
 use super::{Output, embedded, prepare, print, progress};
 use crate::control::{ControlReply, model_selection};
+use crate::dictation::backend::DictationBackend;
 use crate::local_api::Endpoint;
 use crate::transcription::models::TranscriptionSelection;
 use crate::transcription::pieces::{PieceError, Pieces};
@@ -33,14 +38,20 @@ struct Transcript {
     transcript: String,
 }
 
+/// The longest piece a speech service takes: whole minutes keep a
+/// sentence's context, and stay well inside its deadlines.
+const SPEECH_PIECE_SAMPLES: usize = 120 * 16_000;
+
 pub(super) fn run(
     file: std::path::PathBuf,
     model: Option<String>,
     language: Option<String>,
+    speech: Option<super::speech::Speech>,
+    raw: bool,
     output: Output,
 ) -> u8 {
     embedded::exit_on_interrupt();
-    let reply = transcribe(&file, model, language, output.json);
+    let reply = transcribe(&file, model, language, speech, raw, output.json);
     embedded::done();
     progress::clear();
     print(reply, output)
@@ -50,6 +61,8 @@ fn transcribe(
     file: &Path,
     model: Option<String>,
     language: Option<String>,
+    speech: Option<super::speech::Speech>,
+    raw: bool,
     json: bool,
 ) -> ControlReply {
     let settings = match crate::app_settings::AppSettings::read() {
@@ -61,6 +74,20 @@ fn transcribe(
             );
         }
     };
+    let speech = match super::speech::resolve(&settings, speech, model.is_some()) {
+        Ok(speech) => speech,
+        Err(reply) => return reply,
+    };
+    if speech != DictationBackend::Local {
+        let pieces = match open(file) {
+            Ok(pieces) => pieces.with_piece(SPEECH_PIECE_SAMPLES),
+            Err(reply) => return reply,
+        };
+        return match embedded::endpoint() {
+            Ok(endpoint) => run_speech(&endpoint, file, pieces, speech, raw),
+            Err(message) => ControlReply::error("unavailable", message),
+        };
+    }
     let (mut pieces, selection) = match prepare_job(&settings, file, model, language) {
         Ok(job) => job,
         Err(reply) => return reply,
@@ -82,11 +109,16 @@ fn prepare_job(
     model: Option<String>,
     language: Option<String>,
 ) -> std::result::Result<(Pieces, TranscriptionSelection), ControlReply> {
-    let mut pieces = Pieces::open(file).map_err(|error| refused(file, error))?;
-    pieces.validate().map_err(|error| refused(file, error))?;
+    let pieces = open(file)?;
     let model = model.unwrap_or_else(|| settings.transcription.model.as_str().to_owned());
     let selection = model_selection(settings, &model, language.as_deref())?;
     Ok((pieces, selection))
+}
+
+fn open(file: &Path) -> std::result::Result<Pieces, ControlReply> {
+    let mut pieces = Pieces::open(file).map_err(|error| refused(file, error))?;
+    pieces.validate().map_err(|error| refused(file, error))?;
+    Ok(pieces)
 }
 
 /// The refusal for a file Hex cannot read, before any transcription runs, or
@@ -222,6 +254,89 @@ fn run_pieces(
         }
     }
     joined(texts)
+}
+
+/// Each piece goes to `speech` through the endpoint, which answers with the
+/// service that wrote it. stderr names where the audio went, whatever the
+/// output: it left this computer.
+fn run_speech(
+    endpoint: &Endpoint,
+    file: &Path,
+    mut pieces: Pieces,
+    speech: DictationBackend,
+    raw: bool,
+) -> ControlReply {
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("speech", super::speech::wire_name(speech))
+        .append_pair("raw", if raw { "true" } else { "false" })
+        .finish();
+    let path = format!("/transcriptions?{query}");
+    let name = file.file_name().map_or_else(
+        || file.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    eprintln!(
+        "{}",
+        crate::brand::text(&format!(
+            "Hex is sending {name} to {}.",
+            super::speech::name(speech)
+        ))
+    );
+    let mut texts = Vec::new();
+    let mut length = 0;
+    let mut stood_in = false;
+    loop {
+        show_progress(&name, &pieces);
+        let samples = match pieces.next() {
+            Ok(Some(samples)) => samples,
+            Ok(None) => break,
+            Err(error) => return refused(file, error),
+        };
+        let wav = match crate::transcription::pieces::wav_bytes(&samples) {
+            Ok(wav) => wav,
+            Err(error) => return refused(file, error),
+        };
+        drop(samples);
+        let heard = match endpoint.post(&path, "audio/wav", &wav, TIMEOUT, MAX_RESPONSE) {
+            Ok((200, body)) => serde_json::from_slice::<Heard>(&body)
+                .map_err(|_| ControlReply::error("failed", "Hex sent an unreadable transcript")),
+            Ok((status, body)) => Err(super::speech::refusal(
+                status,
+                &crate::local_api::error_code(status, &body),
+                speech,
+            )),
+            Err(error) => Err(ControlReply::error("transport", format!("{error:#}"))),
+        };
+        let heard = match heard {
+            Ok(heard) => heard,
+            Err(reply) => return reply,
+        };
+        stood_in |= heard.speech.is_some_and(|wrote| wrote != speech);
+        let text = heard.transcript.trim();
+        if !text.is_empty() {
+            length += text.len() + 1;
+            if length > MAX_TRANSCRIPT {
+                return ControlReply::error(
+                    "resource-exhausted",
+                    format!("{name}'s transcript is longer than Hex prints"),
+                );
+            }
+            texts.push(text.to_owned());
+        }
+    }
+    progress::clear();
+    if stood_in {
+        eprintln!("VoiceBuddy Cloud couldn't finish all of it; GPT transcribed the rest.");
+    }
+    joined(texts)
+}
+
+/// A speech service's answer for one piece.
+#[derive(Deserialize)]
+struct Heard {
+    transcript: String,
+    #[serde(default)]
+    speech: Option<DictationBackend>,
 }
 
 fn show_progress(name: &str, pieces: &Pieces) {

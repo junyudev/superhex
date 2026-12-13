@@ -2529,6 +2529,7 @@ version = "3.8.1"
 dependencies = [
  "anyhow",
  "arboard",
+ "base64 0.22.1",
  "bitflags 2.13.2",
  "block2 0.6.2",
  "capture-core",
@@ -2557,6 +2558,7 @@ dependencies = [
  "objc2-core-audio-types",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
+ "opus",
  "opuscule",
  "oxc_allocator",
  "oxc_ast",

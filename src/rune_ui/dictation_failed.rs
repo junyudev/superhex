@@ -1,4 +1,4 @@
-//! The capsule for a dictation VoiceBuddy Cloud couldn't finish: what went wrong,
+//! The capsule for a dictation a cloud couldn't finish: what went wrong,
 //! that the recording is still held, and the ways out. Like the meeting
 //! capsules it is a non-activating overlay, so its buttons take clicks while
 //! the app being dictated into keeps focus, and a retry pastes there. Its
@@ -13,7 +13,7 @@ use super::live_text::Spot;
 use super::meeting_capsules::pill_body;
 use super::voice_buddy::reason_copy;
 use crate::desktop::i18n::{tr, tr_fill};
-use crate::dictation::backend::{FailedAction, FailedDictation};
+use crate::dictation::backend::{DictationBackend, FailedAction, FailedDictation};
 
 /// Room for the title beside two buttons and the ✕.
 const NARROW: f32 = 520.0;
@@ -28,6 +28,8 @@ pub(crate) struct Capsule {
     failed: Vec<FailedDictation>,
     /// A local model is ready to take over.
     local: bool,
+    /// GPT is connected and can take over.
+    gpt: bool,
     open_settings: Option<fn()>,
 }
 
@@ -38,24 +40,30 @@ enum Offer {
     OpenSettings,
 }
 
-fn offers(failed: &FailedDictation, local: bool) -> Vec<Offer> {
+/// At most three, so the capsule never outgrows [`WIDE`].
+fn offers(failed: &FailedDictation, local: bool, gpt: bool) -> Vec<Offer> {
     let first = if failed.reason.retryable() {
         Offer::Act(FailedAction::Retry)
     } else {
         Offer::OpenSettings
     };
     let mut offers = vec![first];
+    // GPT can take a recording VoiceBuddy Cloud failed, unless it just did.
+    if gpt && failed.backend == DictationBackend::VoiceBuddy && !failed.gpt_tried {
+        offers.push(Offer::Act(FailedAction::RetryGpt));
+    }
     if local {
         offers.push(Offer::Act(FailedAction::RetryLocal));
     }
     if !failed.heard.trim().is_empty() {
         offers.push(Offer::Act(FailedAction::PasteHeard));
     }
+    offers.truncate(3);
     offers
 }
 
-fn width(failed: &FailedDictation, local: bool) -> f32 {
-    if offers(failed, local).len() > 2 {
+fn width(failed: &FailedDictation, local: bool, gpt: bool) -> f32 {
+    if offers(failed, local, gpt).len() > 2 {
         WIDE
     } else {
         NARROW
@@ -73,6 +81,7 @@ fn kept_line(failed: &[FailedDictation]) -> String {
 fn offer_button(p: Paint, offer: Offer, id: u64, primary: bool, open: Option<fn()>) -> El {
     let (key, label) = match offer {
         Offer::Act(FailedAction::Retry) => ("retry", tr("Try again")),
+        Offer::Act(FailedAction::RetryGpt) => ("retry-gpt", tr("Try GPT")),
         Offer::Act(FailedAction::RetryLocal) => ("retry-local", tr("Use local model")),
         Offer::Act(FailedAction::PasteHeard) => ("paste-heard", tr("Paste heard text")),
         Offer::Act(FailedAction::Dismiss) => ("dismiss", tr("Close")),
@@ -117,28 +126,35 @@ fn view(capsule: &Capsule, cx: &mut Cx<Capsule>) -> El {
         return root;
     };
     let id = newest.id;
-    let actions =
-        row()
-            .key("actions")
-            .gap(8.0)
-            .center_y()
-            .children(offers(newest, capsule.local).into_iter().enumerate().map(
-                |(index, offer)| offer_button(p, offer, id, index == 0, capsule.open_settings),
-            ))
-            .child(
-                IconButton::new(&rune_theme_opencode::icons::CLOSE)
-                    .variant(IconButtonVariant::Ghost)
-                    .control_size(ControlSize::Large)
-                    .label(tr("Close"))
-                    .on_press(move |_: &mut Capsule| act(id, FailedAction::Dismiss))
-                    .build(p.k)
-                    .key("dismiss"),
-            );
+    let actions = row()
+        .key("actions")
+        .gap(8.0)
+        .center_y()
+        .children(
+            offers(newest, capsule.local, capsule.gpt)
+                .into_iter()
+                .enumerate()
+                .map(|(index, offer)| {
+                    offer_button(p, offer, id, index == 0, capsule.open_settings)
+                }),
+        )
+        .child(
+            IconButton::new(&rune_theme_opencode::icons::CLOSE)
+                .variant(IconButtonVariant::Ghost)
+                .control_size(ControlSize::Large)
+                .label(tr("Close"))
+                .on_press(move |_: &mut Capsule| act(id, FailedAction::Dismiss))
+                .build(p.k)
+                .key("dismiss"),
+        );
     root.child(
         pill_body(
             p,
             status_dot(p.danger()),
-            reason_copy(newest.reason),
+            match newest.backend {
+                DictationBackend::Gpt => super::gpt::reason_copy(newest.reason),
+                _ => reason_copy(newest.reason),
+            },
             &kept_line(&capsule.failed),
         )
         .w_full()
@@ -147,13 +163,13 @@ fn view(capsule: &Capsule, cx: &mut Cx<Capsule>) -> El {
 }
 
 /// Where the capsule goes: where the words were, just past the HUD.
-fn placement(spot: Spot, width: f32) -> OverlayPlacement {
+pub(super) fn placement(spot: Spot, width: f32, height: f32) -> OverlayPlacement {
     match spot {
         Spot::Global { x, y, below } => OverlayPlacement::Rect {
             x: x - width / 2.0,
-            y: if below { y - PAD } else { y - HEIGHT + PAD },
+            y: if below { y - PAD } else { y - height + PAD },
             width,
-            height: HEIGHT,
+            height,
         },
         Spot::Edge(edge, margin) => OverlayPlacement::Edge {
             edge,
@@ -166,7 +182,7 @@ fn placement(spot: Spot, width: f32) -> OverlayPlacement {
 
 fn show(overlay: &OverlayHandle<Capsule>, width: f32, place: super::live_text::Place) {
     overlay.resize((width, HEIGHT));
-    overlay.set_placement(Some(placement(place(), width)));
+    overlay.set_placement(Some(placement(place(), width, HEIGHT)));
     overlay.show();
 }
 
@@ -189,11 +205,13 @@ pub(crate) fn install<S: 'static>(app: &mut rune::App<S>, place: super::live_tex
         let local = crate::transcription::models::validate(&selection).is_ok_and(|model| {
             crate::transcription::models::is_installed(&model, &selection.language)
         });
+        let gpt = crate::dictation::gpt::ready();
         let handle = overlay.clone();
         overlay.update(move |capsule, tx| {
-            let newest = failed.last().map(|newest| width(newest, local));
+            let newest = failed.last().map(|newest| width(newest, local, gpt));
             capsule.failed = failed;
             capsule.local = local;
+            capsule.gpt = gpt;
             tx.instant();
             match newest {
                 Some(width) => show(&handle, width, place),
@@ -215,16 +233,19 @@ mod tests {
         FailedDictation {
             id: 1,
             audio_ms: 12_400,
+            backend: DictationBackend::VoiceBuddy,
             reason,
+            gpt_tried: false,
             heard: heard.into(),
         }
     }
 
     fn runtime(list: Vec<FailedDictation>, local: bool, dark: bool) -> (Runtime<Capsule>, f32) {
-        let width = width(list.last().unwrap(), local);
+        let width = width(list.last().unwrap(), local, false);
         let capsule = Capsule {
             failed: list,
             local,
+            gpt: false,
             open_settings: None,
         };
         let mut rt = crate::rune_ui::offscreen::runtime(
@@ -253,13 +274,13 @@ mod tests {
     fn a_refused_configuration_is_never_offered_a_retry() {
         for reason in [FailureReason::Rejected, FailureReason::NotSetUp] {
             assert_eq!(
-                offers(&failed(reason, ""), false),
+                offers(&failed(reason, ""), false, false),
                 [Offer::OpenSettings],
                 "{reason:?}"
             );
         }
         assert_eq!(
-            offers(&failed(FailureReason::Connection, ""), false),
+            offers(&failed(FailureReason::Connection, ""), false, false),
             [Offer::Act(FailedAction::Retry)]
         );
     }
@@ -267,7 +288,7 @@ mod tests {
     #[test]
     fn what_can_stand_in_for_the_service_joins_the_offers() {
         assert_eq!(
-            offers(&failed(FailureReason::TimedOut, "so the plan"), true),
+            offers(&failed(FailureReason::TimedOut, "so the plan"), true, false),
             [
                 Offer::Act(FailedAction::Retry),
                 Offer::Act(FailedAction::RetryLocal),
@@ -276,9 +297,32 @@ mod tests {
         );
         // Blank text is nothing to paste.
         assert_eq!(
-            offers(&failed(FailureReason::TimedOut, "  "), false),
+            offers(&failed(FailureReason::TimedOut, "  "), false, false),
             [Offer::Act(FailedAction::Retry)]
         );
+    }
+
+    #[test]
+    fn gpt_is_offered_for_a_cloud_failure_it_has_not_already_tried() {
+        let cloud = failed(FailureReason::Connection, "heard");
+        assert_eq!(
+            offers(&cloud, true, true),
+            [
+                Offer::Act(FailedAction::Retry),
+                Offer::Act(FailedAction::RetryGpt),
+                Offer::Act(FailedAction::RetryLocal),
+            ]
+        );
+        let tried = FailedDictation {
+            gpt_tried: true,
+            ..cloud.clone()
+        };
+        assert!(!offers(&tried, false, true).contains(&Offer::Act(FailedAction::RetryGpt)));
+        let own = FailedDictation {
+            backend: DictationBackend::Gpt,
+            ..cloud
+        };
+        assert!(!offers(&own, false, true).contains(&Offer::Act(FailedAction::RetryGpt)));
     }
 
     #[test]

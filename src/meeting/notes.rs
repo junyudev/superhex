@@ -59,14 +59,14 @@ const TITLE_CHECK_INTERVAL: Duration = Duration::from_secs(10);
 pub(super) const NOTES_START: &str = "<!-- hex:notes -->";
 pub(super) const NOTES_END: &str = "<!-- /hex:notes -->";
 
-const NOTES_INSTRUCTIONS: &str = "You title and summarize meeting transcripts. Each line starts \
+pub(crate) const NOTES_INSTRUCTIONS: &str = "You title and summarize meeting transcripts. Each line starts \
 with a timestamp and a speaker label: You is the person who recorded the meeting, and Them is \
 one or more other participants. A long meeting is excerpted, and […] marks skipped parts. Write \
 one short, specific title for the whole meeting and a summary of at most two short sentences \
 on the main topics and outcomes. Use only what the transcript says; never invent names, dates, \
 or numbers. Write the title and summary in the same language as the transcript.";
 
-const TITLE_INSTRUCTIONS: &str = "You name meetings from the first part of their transcript. \
+pub(crate) const TITLE_INSTRUCTIONS: &str = "You name meetings from the first part of their transcript. \
 Each line starts with a timestamp and a speaker label: You is the person who recorded the \
 meeting, and Them is one or more other participants. Write one short, specific title naming \
 the main topic. Use only what the transcript says. Write the title in the same language as the transcript.";
@@ -336,7 +336,7 @@ pub(super) fn summarize_with_calendar(
         calendar_preamble(calendar)
     );
     let instructions = super::language::naming(
-        NOTES_INSTRUCTIONS,
+        &crate::prompts::Prompt::Notes.text(),
         super::language::spoken_language(entries),
         "the title and summary",
     );
@@ -689,7 +689,7 @@ pub(super) fn provisional_title(
     }
     let prompt = format!("Meeting transcript so far:\n\n{}", excerpt.text);
     let instructions = super::language::naming(
-        TITLE_INSTRUCTIONS,
+        &crate::prompts::Prompt::Title.text(),
         super::language::spoken_language(entries),
         "the title",
     );

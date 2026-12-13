@@ -1,5 +1,5 @@
 /* The microphone permission prompt. */
-"NSMicrophoneUsageDescription" = "VoiceBuddy 使用麦克风进行听写。默认在本机处理，选择 GPT 后录音会发给 OpenAI。";
+"NSMicrophoneUsageDescription" = "VoiceBuddy 使用麦克风进行听写。默认在本机处理；选择 VoiceBuddy Cloud 或 GPT 后，录音会发给对应的语音服务。";
 
 /* The speech recognition permission prompt. */
 "NSSpeechRecognitionUsageDescription" = "VoiceBuddy 使用 Apple 语音识别在本机听写。";
