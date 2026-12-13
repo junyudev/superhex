@@ -19,8 +19,12 @@ use crate::desktop::tray_menu::ModelMenuEntry;
 use crate::transcription::models::{MODELS, TranscriptionModelId};
 use crate::transcription::preparation::PreparationStatus;
 
+mod clouds;
 mod dictate;
+mod items;
 mod vocabulary_menu;
+
+use items::{action_item, add_item, plain_item};
 
 use vocabulary_menu::refresh_vocabulary;
 
@@ -41,6 +45,7 @@ pub enum StatusItemAction {
     ToggleDictation,
     SelectModel(TranscriptionModelId),
     SelectVoiceBuddy,
+    SelectGpt,
     CancelModelPreparation,
     PasteLast,
     /// Labs › Copy dictation audio: the newest kept recording as a file on
@@ -122,6 +127,11 @@ objc2::define_class!(
         #[unsafe(method(selectVoiceBuddy:))]
         fn select_voice_buddy(&self, _sender: &AnyObject) {
             let _ = self.ivars().actions.try_send(StatusItemAction::SelectVoiceBuddy);
+        }
+
+        #[unsafe(method(selectGpt:))]
+        fn select_gpt(&self, _sender: &AnyObject) {
+            let _ = self.ivars().actions.try_send(StatusItemAction::SelectGpt);
         }
 
         #[unsafe(method(cancelModelPreparation:))]
@@ -643,7 +653,7 @@ struct StatusItemController {
     update_title: RefCell<String>,
     _menu: Retained<NSMenu>,
     target: Retained<StatusItemTarget>,
-    voice_buddy: Retained<NSMenuItem>,
+    clouds: clouds::Clouds,
     model_items: Vec<(TranscriptionModelId, Retained<NSMenuItem>)>,
     model_empty: Retained<NSMenuItem>,
     model_preparing: Retained<NSMenuItem>,
@@ -683,8 +693,7 @@ pub fn install() -> Result<Receiver<StatusItemAction>> {
     models.setAutoenablesItems(false);
     let vocabulary = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str("Vocabulary"));
     vocabulary.setAutoenablesItems(false);
-    let cloud = sel!(selectVoiceBuddy:);
-    let voice_buddy = add_item(&models, &target, "VoiceBuddy Cloud", cloud, mtm);
+    let clouds = clouds::Clouds::add(&models, &target, mtm);
     models.addItem(&NSMenuItem::separatorItem(mtm));
     let model_items = MODELS
         .iter()
@@ -840,7 +849,7 @@ pub fn install() -> Result<Receiver<StatusItemAction>> {
             update_title: RefCell::new(Row::Update.title().unwrap_or_default()),
             _menu: menu,
             target,
-            voice_buddy,
+            clouds,
             model_items,
             model_empty,
             model_preparing,
@@ -861,47 +870,6 @@ fn status_bar_icon(png: &[u8], accessibility_description: &str) -> Result<Retain
     let description = crate::brand::text(accessibility_description);
     image.setAccessibilityDescription(Some(&NSString::from_str(&description)));
     Ok(image)
-}
-
-fn plain_item(title: &str, mtm: MainThreadMarker) -> Retained<NSMenuItem> {
-    unsafe {
-        NSMenuItem::initWithTitle_action_keyEquivalent(
-            NSMenuItem::alloc(mtm),
-            &NSString::from_str(title),
-            None,
-            &NSString::new(),
-        )
-    }
-}
-
-fn action_item(
-    target: &StatusItemTarget,
-    title: &str,
-    action: Sel,
-    mtm: MainThreadMarker,
-) -> Retained<NSMenuItem> {
-    let item = unsafe {
-        NSMenuItem::initWithTitle_action_keyEquivalent(
-            NSMenuItem::alloc(mtm),
-            &NSString::from_str(title),
-            Some(action),
-            &NSString::new(),
-        )
-    };
-    unsafe { item.setTarget(Some(target)) };
-    item
-}
-
-fn add_item(
-    menu: &NSMenu,
-    target: &StatusItemTarget,
-    title: &str,
-    action: Sel,
-    mtm: MainThreadMarker,
-) -> Retained<NSMenuItem> {
-    let item = action_item(target, title, action, mtm);
-    menu.addItem(&item);
-    item
 }
 
 fn model_from_tag(tag: isize) -> Option<TranscriptionModelId> {
@@ -925,9 +893,7 @@ pub fn update_transcription(
         let Some(controller) = controller.as_ref() else {
             return;
         };
-        let selected = backend == crate::dictation::backend::DictationBackend::VoiceBuddy;
-        controller.voice_buddy.setState(isize::from(selected));
-        controller.voice_buddy.setEnabled(!selected);
+        controller.clouds.show(backend);
         for (model, item) in &controller.model_items {
             let entry = entries.iter().find(|entry| entry.model == *model);
             item.setHidden(entry.is_none());

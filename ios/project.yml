@@ -1,6 +1,6 @@
 name: HEXMobile
 options:
-  preGenCommand: python3 scripts/voicebuddy-catalog.py
+  preGenCommand: python3 scripts/voicebuddy-catalog.py && scripts/build-voice-buddy.sh
   minimumXcodeGenVersion: 2.46.0
   bundleIdPrefix: app.jyu.voicebuddy
   deploymentTarget:
@@ -34,6 +34,9 @@ targets:
         buildPhase: resources
     dependencies:
       - package: FluidAudio
+      # VoiceBuddy Cloud's client (scripts/build-voice-buddy.sh).
+      - framework: .voicebuddy/VoiceBuddyFFI.xcframework
+        embed: false
       - target: HEXKeyboard
         embed: true
       - target: HEXWidgets
@@ -69,7 +72,7 @@ targets:
                 - hexwords
               public.mime-type:
                 - application/vnd.anomaly.hex-words+json
-        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose GPT, which sends recordings to OpenAI.
+        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose VoiceBuddy Cloud or GPT, which send recordings to their speech services.
         NSSpeechRecognitionUsageDescription: VoiceBuddy uses Apple Speech for local dictation on this iPhone.
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
@@ -123,11 +126,14 @@ targets:
     dependencies:
       # Dictation › Speech model in keyboard: Parakeet in the keyboard (KeyboardParakeet).
       - package: FluidAudio
+      # VoiceBuddy Cloud's client (scripts/build-voice-buddy.sh).
+      - framework: .voicebuddy/VoiceBuddyFFI.xcframework
+        embed: false
     info:
       path: HEXKeyboard/Info.plist
       properties:
         CFBundleDisplayName: VoiceBuddy Keyboard
-        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose GPT, which sends recordings to OpenAI.
+        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose VoiceBuddy Cloud or GPT, which send recordings to their speech services.
         NSSpeechRecognitionUsageDescription: VoiceBuddy uses Apple Speech for local dictation on this iPhone.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -217,6 +223,9 @@ targets:
         buildPhase: resources
     dependencies:
       - package: FluidAudio
+      # VoiceBuddy Cloud's client (scripts/build-voice-buddy.sh).
+      - framework: .voicebuddy/VoiceBuddyFFI.xcframework
+        embed: false
       - target: HEXKeyboardResearch
         embed: true
     info:
@@ -250,7 +259,7 @@ targets:
                 - hexwords
               public.mime-type:
                 - application/vnd.anomaly.hex-words+json
-        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose GPT, which sends recordings to OpenAI.
+        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose VoiceBuddy Cloud or GPT, which send recordings to their speech services.
         NSSpeechRecognitionUsageDescription: VoiceBuddy uses Apple Speech for local dictation on this iPhone.
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
@@ -301,11 +310,14 @@ targets:
     dependencies:
       # Dictation › Speech model in keyboard: Parakeet in the keyboard (KeyboardParakeet).
       - package: FluidAudio
+      # VoiceBuddy Cloud's client (scripts/build-voice-buddy.sh).
+      - framework: .voicebuddy/VoiceBuddyFFI.xcframework
+        embed: false
     info:
       path: HEXResearchKeyboard/Info.plist
       properties:
         CFBundleDisplayName: VoiceBuddy Research Keyboard
-        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose GPT, which sends recordings to OpenAI.
+        NSMicrophoneUsageDescription: VoiceBuddy records dictation. Audio stays on this iPhone unless you choose VoiceBuddy Cloud or GPT, which send recordings to their speech services.
         NSSpeechRecognitionUsageDescription: VoiceBuddy uses Apple Speech for local dictation on this iPhone.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

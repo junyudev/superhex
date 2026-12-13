@@ -49,6 +49,16 @@ pub(super) fn entries(ui: &Ui) -> Vec<Entry> {
                 tr("Discards the recording"),
             );
         }
+        #[cfg(target_os = "macos")]
+        if crate::rune_ui::voice_buddy::in_effect(ui) {
+            add(
+                g,
+                "enhanced-dictation",
+                false,
+                tr("Enhanced dictation"),
+                tr("GPT dictation"),
+            );
+        }
         if Feature::SecondDictationShortcut.on(&ui.settings) {
             add(
                 g,

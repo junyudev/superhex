@@ -1318,6 +1318,8 @@ pub struct RuntimeHotkeys {
     pub typed_text: Option<RuntimeHotkey>,
     /// Labs › Second dictation shortcut, while it is on and bound.
     pub second_dictation: Option<RuntimeHotkey>,
+    pub enhanced_trigger: Option<EnhancedTrigger>,
+    pub enhanced_dictation: Option<RuntimeHotkey>,
     /// Labs › Model switch shortcut, while it is on and bound to a saved
     /// other model.
     pub model_switch: Option<RuntimeHotkey>,
@@ -1338,9 +1340,69 @@ pub struct RuntimeHotkeys {
     pub cancel_any_mode: bool,
 }
 
+/// How the main Tap shortcut asks for GPT, or a separate shortcut instead.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnhancedTrigger {
+    #[default]
+    Both,
+    DoubleTap,
+    HoldToFinish,
+    Shortcut,
+    Off,
+}
+
+impl EnhancedTrigger {
+    pub const ALL: [Self; 5] = [
+        Self::Both,
+        Self::DoubleTap,
+        Self::HoldToFinish,
+        Self::Shortcut,
+        Self::Off,
+    ];
+}
+
+impl AppSettings {
+    pub fn active_enhanced_trigger(&self) -> Option<EnhancedTrigger> {
+        use crate::dictation::{ShortcutMode, backend::DictationBackend};
+        if !cfg!(target_os = "macos")
+            || !self.gpt.connected
+            || self.dictation_backend != DictationBackend::VoiceBuddy
+        {
+            return None;
+        }
+        match self.enhanced_trigger {
+            EnhancedTrigger::Off => None,
+            EnhancedTrigger::Shortcut => Some(EnhancedTrigger::Shortcut),
+            gesture if self.shortcut_mode == ShortcutMode::Toggle => Some(gesture),
+            _ => None,
+        }
+    }
+
+    /// Resolve service availability when settings or setup change. Input
+    /// callbacks only read the cached bindings and never touch the store.
+    pub(super) fn configured_hotkeys(&self) -> RuntimeHotkeys {
+        let keys = self.runtime_hotkeys();
+        #[cfg(target_os = "macos")]
+        if keys.enhanced_trigger.is_some()
+            && !matches!(
+                crate::dictation::voice_buddy::setup(),
+                crate::dictation::backend::Setup::Ready { .. }
+            )
+        {
+            return RuntimeHotkeys {
+                enhanced_trigger: None,
+                enhanced_dictation: None,
+                ..keys
+            };
+        }
+        keys
+    }
+}
+
 impl RuntimeHotkeys {
     /// The shortcuts [`Self::all`] lists by name, before the extra rows.
-    const NAMED: usize = 9;
+    const NAMED: usize = 10;
 
     /// Every shortcut Hex matches, for suppression and chord evidence.
     pub fn all(self) -> [Option<RuntimeHotkey>; Self::NAMED + MAX_EXTRA_DICTATION_SHORTCUTS] {
@@ -1352,6 +1414,7 @@ impl RuntimeHotkeys {
             self.raw_dictation,
             self.typed_text,
             self.second_dictation,
+            self.enhanced_dictation,
             self.model_switch,
             self.meeting,
         ];
@@ -1381,6 +1444,8 @@ impl Default for RuntimeHotkeys {
             raw_dictation: None,
             typed_text: None,
             second_dictation: None,
+            enhanced_trigger: None,
+            enhanced_dictation: None,
             model_switch: None,
             meeting: None,
             extra_dictation: [None; MAX_EXTRA_DICTATION_SHORTCUTS],

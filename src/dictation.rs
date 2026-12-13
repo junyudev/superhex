@@ -29,6 +29,8 @@ pub(crate) mod english_casing;
 #[cfg(target_os = "macos")]
 mod environment;
 pub(crate) mod filler_words;
+#[cfg(target_os = "macos")]
+pub(crate) mod gpt;
 pub(crate) mod indicator;
 pub(crate) mod italian_cleanup;
 pub(crate) mod live_text;
@@ -312,6 +314,9 @@ pub struct DictationClip {
     voice_buddy: Option<Box<voice_buddy::Capture>>,
     #[cfg(target_os = "macos")]
     stream_backend: Option<backend::DictationBackend>,
+    /// The person explicitly asked GPT to finish this Cloud clip.
+    #[cfg(target_os = "macos")]
+    pub(crate) enhanced: bool,
     /// Keeps background work deferring until the clip is submitted.
     #[cfg(target_os = "macos")]
     capture: Option<crate::audio::recording_environment::CaptureMarker>,
@@ -364,6 +369,8 @@ impl DictationClip {
             voice_buddy: None,
             #[cfg(target_os = "macos")]
             stream_backend: None,
+            #[cfg(target_os = "macos")]
+            enhanced: false,
             #[cfg(target_os = "macos")]
             capture: None,
         }
@@ -1542,6 +1549,8 @@ impl DictationCapture {
             voice_buddy,
             #[cfg(target_os = "macos")]
             stream_backend,
+            #[cfg(target_os = "macos")]
+            enhanced: false,
             #[cfg(target_os = "macos")]
             capture,
         })

@@ -69,6 +69,46 @@ impl Drop for SettingsFile {
 }
 
 #[test]
+fn graduated_enhanced_dictation_keeps_the_trigger_and_independent_key_on_save() {
+    use crate::app_settings::{EnhancedTrigger, NativeMouseButton};
+    let binding = HotkeyBinding {
+        modifiers: Default::default(),
+        key: NativeMouseButton { usage: 4 }.key(),
+    };
+    let old = json!({
+        "labs": { "enhanced_dictation": true, "enhanced_trigger": "shortcut", "future": 17 },
+        "enhanced_dictation_hotkey": binding,
+    });
+    let file = SettingsFile::new(&serde_json::to_vec(&old).unwrap());
+    let settings = AppSettings::load_from(&file.path).unwrap();
+    assert_eq!(settings.enhanced_trigger, EnhancedTrigger::Shortcut);
+    assert_eq!(settings.enhanced_dictation_hotkey.as_ref(), Some(&binding));
+    settings.write_to(&file.path).unwrap();
+    let saved: Value = serde_json::from_slice(&fs::read(&file.path).unwrap()).unwrap();
+    assert_eq!(saved["enhanced_trigger"], "shortcut");
+    assert_eq!(saved["labs"]["future"], 17);
+    assert!(saved["labs"].get("enhanced_trigger").is_none());
+    assert!(saved["labs"].get("enhanced_dictation").is_none());
+    assert!(file.backups().is_empty());
+}
+
+#[test]
+fn enhanced_dictation_uses_the_current_choice_even_with_an_old_lab_in_the_file() {
+    use crate::app_settings::EnhancedTrigger;
+    let (settings, repaired) = decode_value(&mut json!({
+        "enhanced_trigger": "off",
+        "labs": {"enhanced_dictation": true, "enhanced_trigger": "double_tap"}
+    }));
+    assert!(!repaired);
+    assert_eq!(settings.enhanced_trigger, EnhancedTrigger::Off);
+    let (settings, repaired) = decode_value(&mut json!({
+        "labs": {"enhanced_dictation": false, "enhanced_trigger": "hold_to_finish"}
+    }));
+    assert!(!repaired);
+    assert_eq!(settings.enhanced_trigger, EnhancedTrigger::HoldToFinish);
+}
+
+#[test]
 fn base_aware_updates_keep_other_writers_and_nested_unknown_fields() {
     let file = SettingsFile::new(br#"{"future":42,"meetings":{"future":{"mode":"keep"}}}"#);
     let base = AppSettings::load_from(&file.path).unwrap();

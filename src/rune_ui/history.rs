@@ -1022,6 +1022,7 @@ fn detail(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
     if let Some(model) = model_label(entry.model.as_deref(), entry.language.as_deref()) {
         facts.push((tr("Speech model"), model, None));
     }
+    facts.extend(super::gpt_usage::history_fact(ui, id));
     facts.push((tr("Latency"), latency, Some(timings)));
     // Labs › History actions: the same entry, cleaned beside its original.
     let changed = entry.raw_text.trim() != entry.final_text.trim();

@@ -34,7 +34,7 @@ const PROFILE: &str = "Neutral voice";
 /// The model's instructions: rewrite the transcript into plain, standard,
 /// neutral wording with the same meaning, treating it as content rather than
 /// as something to answer.
-const INSTRUCTIONS: &str = "You rewrite a dictated transcript into plain, standard, neutral wording. \
+pub(crate) const INSTRUCTIONS: &str = "You rewrite a dictated transcript into plain, standard, neutral wording. \
     Keep the speaker's meaning exactly. Remove personal style: filler words, false starts, \
     repeated words, slang, idiosyncratic phrasing, and unusual sentence structure. Drop nothing \
     the speaker meant and add nothing they did not say. Use standard capitalization and \
@@ -132,8 +132,12 @@ pub(crate) fn stage(
 #[cfg(target_os = "macos")]
 fn rewrite(text: &str) -> (String, Option<ProcessingObservation>) {
     let started = Instant::now();
-    let outcome =
-        crate::apple_intelligence::generate_text(INSTRUCTIONS, text, TEMPERATURE, TIME_BUDGET);
+    let outcome = crate::apple_intelligence::generate_text(
+        &crate::prompts::Prompt::Neutral.text(),
+        text,
+        TEMPERATURE,
+        TIME_BUDGET,
+    );
     let latency_ms = started.elapsed().as_millis() as u64;
     match outcome {
         Ok(answer) => {

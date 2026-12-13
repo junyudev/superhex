@@ -334,6 +334,7 @@ pub(super) fn human_status(report: &StatusReport) -> String {
     };
     let backend = match report.dictation.backend {
         crate::dictation::backend::DictationBackend::VoiceBuddy => "VoiceBuddy Cloud",
+        crate::dictation::backend::DictationBackend::Gpt => "GPT",
         crate::dictation::backend::DictationBackend::Local => "Local",
     };
     let voice_buddy_setup = &report.dictation.voice_buddy_setup;

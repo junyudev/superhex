@@ -164,11 +164,26 @@ nonisolated enum AppleSpeechAssets {
         isOnline: { await SpeechModelInstall.isOnline() }
     )
 
+    // The early 26.0 simulator runtime (23A5297i) crashes reading reservedLocales.
+    // Reservations are optional. Keep installation and all device calls intact.
+    private static var canReserve: Bool {
+        #if targetEnvironment(simulator)
+        if #unavailable(iOS 26.1) { return false }
+        #endif
+        return true
+    }
+
+    static func release(_ locale: Locale) async {
+        guard canReserve else { return }
+        _ = await AssetInventory.release(reservedLocale: locale)
+    }
+
     /// Reserves `locale`'s assets, first releasing others when Hex already holds
     /// `AssetInventory.maximumReservedLocales` (each language picked in the keyboard reserves
     /// one, and the limit shrinks with free storage). Best effort: without a reservation the
     /// download still runs, or fails with its own reason.
     static func reserve(_ locale: Locale) async {
+        guard canReserve else { return }
         let key = locale.identifier(.bcp47)
         var reserved = await AssetInventory.reservedLocales
         guard !reserved.contains(where: { $0.identifier(.bcp47) == key }) else { return }

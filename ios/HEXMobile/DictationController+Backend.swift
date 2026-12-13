@@ -14,6 +14,16 @@ extension DictationController {
         prepareModel()
     }
 
+    /// A cloud whose credentials are gone (removed, signed out, a restored backup) can't
+    /// dictate: switch to the other cloud when it is set up, else to this iPhone.
+    func reconcileBackend() {
+        guard backend.isRemote, !capture.isBusy else { return }
+        let cloud = (try? CloudAccount.load()) != nil
+        let gpt = (try? GPTAccount.load()) != nil
+        guard backend == .cloud ? !cloud : !gpt else { return }
+        setBackend(cloud ? .cloud : gpt ? .gpt : .local)
+    }
+
     func prepareRemote() {
         modelPrepGeneration &+= 1
         preparationTask?.cancel()

@@ -732,16 +732,19 @@ reports the independent local selection. With usable VoiceBuddy Cloud selected,
 local model. These fields and `dictation-retry` are additive within control
 version 6. Older status replies deserialize with Local/unsupported defaults.
 
-On macOS, `dictation retry` submits the newest held VoiceBuddy Cloud failure
+On macOS, `dictation retry` submits the newest held Cloud or GPT failure
 for [recovery](dictation.md#recover-a-dictation) at the current focus. It
 takes no `--raw`, `--print` or `--mic` flag and reports unchanged if no clip is
 held. Other platforms answer `unsupported`.
 
-The settings keys `dictation_backend` (`voice_buddy` or `local`) and
+The settings keys `dictation_backend` (`voice_buddy`, `gpt` or `local`) and
 `voice_buddy.polish`, `.traditional`, `.paragraph`, `.reduce_redundancy` control
 macOS dictation. Choosing VoiceBuddy Cloud registers, imports and scans nothing: the
 window's Set up, Use it, or Choose file… does that, and until setup succeeds
-Hex uses Local. `model use` and choosing a local model select Local.
+Hex uses Local. GPT requires a connected Codex sign-in. On macOS,
+`gpt.buddy` (on by default) allows [spoken edits and reusable rules](dictation.md#buddy-rules)
+in direct GPT dictations and [enhanced recordings](dictation.md#enhanced-dictation).
+`model use` and choosing a local model select Local.
 Meetings, Annotate, host audio, benchmarks and retranscription remain local.
 
 `memory_footprint_bytes` is the physical footprint Activity Monitor shows.
@@ -879,7 +882,14 @@ support this lab.
   presses it records or the shortcut fires on, so the lock does not flip.
   Only `insert`, `home`, `end`, `pageup`, and `pagedown` alone need
   Labs › Special keys alone.
-- `second_dictation_hotkey` (unbound by default; `none` clears it) is a
+- On macOS with Cloud set up and GPT connected, [enhanced dictation](dictation.md#enhanced-dictation)
+  sends a single recording to GPT. Set `enhanced_trigger` to `both`
+  (default), `double_tap` or `hold_to_finish` for gestures on the main Tap
+  shortcut. Choose `shortcut` to use `enhanced_dictation_hotkey` instead.
+  For example, `voicebuddy settings set enhanced_dictation_hotkey option+mouse4`
+  binds the separate shortcut. Use `none` to clear the binding or set
+  `enhanced_trigger` to `off` to disable enhanced dictation and keep the binding.
+- `second_dictation_hotkey` (unbound by default, clear with `none`) is a
   second shortcut that dictates exactly as `dictation_hotkey` does, such as a
   key on an external keyboard. It acts only while
   `labs.second_dictation_shortcut` is on (`hex labs on
@@ -950,6 +960,7 @@ Writable keys: `release_microphone_while_idle`,
 `sound_effects`, `sound_effect_volume`, `sound_theme`, `microphone`,
 `avoid_bluetooth_microphone`, `recording_audio_behavior`, `recording_duck_volume`, `double_tap_lock`, `double_tap_only`,
 `shortcut_mode`, `dictation_hotkey`, `paste_last_hotkey`, `raw_dictation_hotkey`,
+`enhanced_trigger`, `enhanced_dictation_hotkey`,
 `second_dictation_hotkey`, `model_switch_hotkey`, `model_switch_other`,
 `labs.model_switch_shortcut`, `extra_dictation_hotkeys`, `labs.second_dictation_shortcut`,
 `labs.more_dictation_shortcuts`, `labs.standalone_special_keys`, `labs.app_model_switching`, `show_dock_icon`, `vocabulary_boost`,

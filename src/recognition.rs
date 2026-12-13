@@ -301,6 +301,7 @@ pub fn listen(
 
     #[cfg(hex_capture)]
     let mut capture_was_recording = false;
+    let mut enhancement = 0;
     let mut was_holding = crate::labs::liquid_glass_hud() && hotkeys.any_holding();
     if was_holding {
         indicator.send(DictationIndicatorEvent::Holding(true));
@@ -1046,6 +1047,20 @@ pub fn listen(
         if !hotkey_capture_suspended && input_monitor.pending_events().oldest().is_none() {
             hotkeys.break_chords(CaptureInstant::now());
         }
+        // Avoid flashing GPT on a normal tap. The hardware timestamp,
+        // not this feedback tick, decides what gets submitted.
+        let progress = hotkeys.enhancement(CaptureInstant::now());
+        let progress = if progress < 40 { 0 } else { progress };
+        if enhancement != progress {
+            if progress == 100 && enhancement > 0 {
+                feedback::play_at(
+                    Tone::Onboarding(feedback::OnboardingTone::PermissionTick),
+                    55,
+                );
+            }
+            crate::rune_ui::live_text::enhancement(progress);
+            enhancement = progress;
+        }
         let now_holding = crate::labs::liquid_glass_hud() && hotkeys.any_holding();
         if now_holding != was_holding {
             was_holding = now_holding;
@@ -1246,6 +1261,7 @@ pub fn listen(
                     }
                     // A kept clip still answers a print-only recording;
                     // `suspend_all` answers any reply whose recording is over.
+                    let enhanced = hotkeys.enhancement(CaptureInstant::now()) == 100;
                     let interrupted = was_recording.then(|| hotkeys.take_capture()).flatten();
                     let (raw, print) =
                         interrupted.map_or((false, None), |active| (active.raw, active.print));
@@ -1255,7 +1271,10 @@ pub fn listen(
                         // instead of pasted; without a kept clip the previous
                         // failure stands.
                         let salvaged = match kept {
-                            Some(clip) if keep_hotkey => Some((clip, context.finish(&mut events)?)),
+                            Some(mut clip) if keep_hotkey => {
+                                clip.enhanced = enhanced;
+                                Some((clip, context.finish(&mut events)?))
+                            }
                             kept => {
                                 programmatic_microphone_lost(
                                     programmatic.take(),
@@ -1328,6 +1347,9 @@ pub fn listen(
         device: input.device_name(),
     })?;
     events.flush()?;
+    if enhancement > 0 {
+        crate::rune_ui::live_text::enhancement(0);
+    }
     indicator.send(DictationIndicatorEvent::Discarded);
     Ok(())
 }
@@ -1451,6 +1473,7 @@ mod tests {
         };
         let mut hotkeys = Hotkeys {
             dictation: DictationHotkey::new(base, true, option),
+            enhanced: None,
             second: Some(DictationHotkey::new(base, true, control)),
             raw: None,
             extra: std::array::from_fn(|_| None),
@@ -1501,6 +1524,7 @@ mod tests {
         }
         let mut hotkeys = Hotkeys {
             dictation: DictationHotkey::new(base, true, dictation),
+            enhanced: None,
             second: None,
             raw: None,
             extra: std::array::from_fn(|_| None),
@@ -1762,6 +1786,7 @@ mod tests {
         ));
         Hotkeys {
             dictation: DictationHotkey::new(base, false, dictation),
+            enhanced: None,
             second: None,
             raw: None,
             extra: std::array::from_fn(|_| None),

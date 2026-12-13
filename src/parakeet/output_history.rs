@@ -9,8 +9,10 @@ use crate::dictation::modes::output::{
 
 /// Delivers a finished dictation. A YOLO send leaves its Return in
 /// `pending` for the output worker to press once its window ends.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn deliver_completed(
-    remote: bool,
+    #[cfg(target_os = "macos")] gpt_usage: Option<crate::dictation::gpt::usage::Usage>,
+    cloud: Option<String>,
     target: TranscriptionTarget,
     completed: CompletedTranscript,
     paste: &mut impl FnMut(&str, PasteMode) -> Result<String>,
@@ -22,11 +24,7 @@ pub(super) fn deliver_completed(
     let timings = completed.timings;
     let return_to = completed.return_to;
     let input = DeliveryInput {
-        model: if remote {
-            Some("VoiceBuddy Cloud".into())
-        } else {
-            crate::history::dictation_model()
-        },
+        model: cloud.or_else(crate::history::dictation_model),
         target,
         raw_text: completed.raw,
         text: completed.text,
@@ -54,13 +52,24 @@ pub(super) fn deliver_completed(
     };
     let outcome = deliver(input, history, &mut adapter)?;
     let (text_paste_ms, history_ms) = (adapter.text_paste_ms, adapter.history_ms);
-    let text = match outcome {
-        DeliveryOutcome::VoicePromptNothing | DeliveryOutcome::EmptyOutput => String::new(),
+    let (text, entry) = match outcome {
+        DeliveryOutcome::VoicePromptNothing | DeliveryOutcome::EmptyOutput => (String::new(), None),
         DeliveryOutcome::Delivered { text, recorded, .. } => {
             pending.recorded(recorded);
-            text
+            (text, recorded)
         }
     };
+    #[cfg(target_os = "macos")]
+    if let Some(usage) = gpt_usage {
+        crate::dictation::gpt::usage::record(
+            usage,
+            entry,
+            &crate::dictation::gpt::model(),
+            crate::desktop::events::now_ms(),
+        );
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = entry;
     // `paste_ms` covers the whole output step, as it always has; it no longer
     // includes a YOLO Return's Escape window (`yolo_wait_ms` on "YOLO mode
     // pressed Return"). `text_paste_ms` is the insertion alone, and

@@ -55,7 +55,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>VoiceBuddy records dictation. Audio stays on this iPhone unless you choose GPT, which sends recordings to OpenAI.</string>
+	<string>VoiceBuddy records dictation. Audio stays on this iPhone unless you choose VoiceBuddy Cloud or GPT, which send recordings to their speech services.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>VoiceBuddy uses Apple Speech for local dictation on this iPhone.</string>
 	<key>NSSupportsLiveActivities</key>

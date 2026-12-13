@@ -57,7 +57,7 @@ const REFINE_TIMEOUT: Duration = Duration::from_secs(30);
 const TITLE_CHAPTERS: usize = 3;
 const MAX_TITLE_CHARS: usize = 100;
 
-const INSTRUCTIONS: &str = "You split a meeting in progress into chapters by topic. Each \
+pub(crate) const INSTRUCTIONS: &str = "You split a meeting in progress into chapters by topic. Each \
 transcript line starts with [mm:ss] and a speaker: You is the person who recorded the meeting, \
 and Them is one or more other participants. Name what most of the new lines are about in two to \
 five words, judging them on their own. State the topic directly in one short summary sentence; \
@@ -66,7 +66,7 @@ whether they are still about the current chapter named after them. Small talk, t
 current chapter. Use only what the transcript says; never invent names, dates, or numbers. \
 Write the chapter title and summary in the same language as the transcript.";
 
-const REFINE_INSTRUCTIONS: &str = "You find where a finished meeting changed topic. Each \
+pub(crate) const REFINE_INSTRUCTIONS: &str = "You find where a finished meeting changed topic. Each \
 line starts with an L number, [mm:ss], and a speaker: You is the person who recorded the \
 meeting, and Them is one or more other participants. The lines run from the end of the chapter \
 before into the chapter after. List the L number of every line about the chapter after, \
@@ -449,7 +449,11 @@ pub(super) fn run_pass(
     generate: impl FnOnce(&str, &str, Duration) -> Result<GeneratedChapter, GenerationError>,
 ) -> Result<PassOutcome, GenerationError> {
     let prompt = prompt(window, state.current(), terms);
-    match generate(INSTRUCTIONS, &prompt, PASS_TIMEOUT) {
+    match generate(
+        &crate::prompts::Prompt::Chapters.text(),
+        &prompt,
+        PASS_TIMEOUT,
+    ) {
         Ok(generated) => Ok(if state.merge(generated, window) {
             PassOutcome::Changed
         } else {
@@ -806,7 +810,7 @@ pub(super) fn refine(
         refinement.calls += 1;
         refinement.prompt_chars += prompt.len();
         let started = Instant::now();
-        let result = generate(REFINE_INSTRUCTIONS, &prompt, remaining);
+        let result = generate(&crate::prompts::Prompt::Refine.text(), &prompt, remaining);
         budget = budget.saturating_sub(started.elapsed());
         let about_next = match result {
             Ok(lines) => lines,

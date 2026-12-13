@@ -232,6 +232,72 @@ final class DictationControllerTests: XCTestCase {
         defaults.removePersistentDomain(forName: suiteName)
     }
 
+    func testGPTKeyboardEditsAndTeachingNeverDeliverAStaleTranscript() async throws {
+        let audio = FakeAudioManager()
+        let bridge = KeyboardBridge(defaults: defaults)
+        let transcriber = ControlledTranscriber()
+        let controller = DictationController(
+            audio: audio, keyboardBridge: bridge, transcriber: transcriber,
+            transcriberFactory: { transcriber }, now: { 1_000 }, autoPrepareOnInit: false
+        )
+        defaults.set(true, forKey: BuddySettings.buddyKey)
+        controller.setBackend(.gpt)
+        controller.gptTranscribe = { _, _ in .edit("1[鼓掌]2") }
+        controller.startRecording(keyboardJobID: "edit", styleOverride: .polished)
+        try await waitUntil { controller.phase == .recording }
+        controller.finishRecording()
+        try await waitUntil { controller.phase == .ready }
+        XCTAssertEqual(bridge.snapshot().transcript, "1[鼓掌]2")
+
+        controller.gptTranscribe = { input, _ in
+            try input.decode(#"{"action":"add","index":0,"text":"Translate for London"}"#)
+        }
+        controller.startRecording(styleOverride: .polished, copyToPasteboard: true)
+        try await waitUntil { controller.phase == .recording }
+        XCTAssertEqual(controller.transcript, "")
+        controller.finishRecording()
+        try await waitUntil { controller.phase == .ready }
+        XCTAssertFalse(controller.copied)
+        XCTAssertEqual(controller.transcript, "")
+        XCTAssertNil(bridge.snapshot().transcript)
+        XCTAssertEqual(bridge.buddy.pending?.replacement, "Translate for London")
+        XCTAssertTrue(bridge.buddy.rules.isEmpty)
+        XCTAssertEqual(audio.createdCaptures.count, 2)
+        XCTAssertTrue(audio.createdCaptures.allSatisfy { !FileManager.default.fileExists(atPath: $0.url.path) })
+    }
+
+    func testCloudTextGetsTheStyleAndNeverReachesGPT() async throws {
+        let audio = FakeAudioManager()
+        let bridge = KeyboardBridge(defaults: defaults)
+        let transcriber = ControlledTranscriber()
+        let controller = DictationController(
+            audio: audio, keyboardBridge: bridge, transcriber: transcriber,
+            transcriberFactory: { transcriber }, now: { 1_000 }, autoPrepareOnInit: false
+        )
+        controller.setBackend(.cloud)
+        XCTAssertEqual(controller.phase, .ready)
+        controller.gptTranscribe = { _, _ in
+            XCTFail("Cloud dictation reached GPT")
+            return .dictate("")
+        }
+        controller.cloudTranscribe = { input, _ in
+            XCTAssertTrue(input.serviceOptions.polish)
+            return .init(text: "we meet at five", language: Locale(identifier: "en"), engine: "VoiceBuddy Cloud")
+        }
+        controller.startRecording(keyboardJobID: "cloud", styleOverride: .polished)
+        try await waitUntil { controller.phase == .recording }
+        controller.finishRecording()
+        try await waitUntil { controller.phase == .ready }
+        XCTAssertEqual(bridge.snapshot().transcript, "We meet at five.")
+
+        controller.cloudTranscribe = { _, _ in throw CloudFailure.rejected }
+        controller.startRecording(styleOverride: .polished)
+        try await waitUntil { controller.phase == .recording }
+        controller.finishRecording()
+        try await waitUntil { controller.phase == .failed(CloudFailure.rejected.localizedDescription) }
+        XCTAssertTrue(audio.createdCaptures.allSatisfy { !FileManager.default.fileExists(atPath: $0.url.path) })
+    }
+
     func testStaleTranscriptionAfterSessionEndCannotClobberNewerCaptureOrDeleteItsFile() async throws {
         let now = 1_000.0
         let audio = FakeAudioManager()

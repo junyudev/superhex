@@ -11,7 +11,8 @@ repository = "https://github.com/anomalyco/hex"
 # `crates/capture` and `crates/capture-core` are excluded so `--workspace`
 # never builds them: they compile only as the macOS, Linux, and Windows dependencies
 # of Annotate, and `-p scrawl-capture` / `-p capture-core` test and lint
-# them. VoiceBuddy Cloud (crates/voice-buddy) also builds only on macOS.
+# them. VoiceBuddy Cloud (crates/voice-buddy) also builds only on macOS, and
+# for the iPhone through crates/voice-buddy-ffi (its own workspace).
 # The root package is a member without being listed; listing "." would
 # defeat `exclude`.
 [workspace]
@@ -95,6 +96,7 @@ ferrous-opencc = "0.4.0"
 # Already in Cargo.lock through `png`, so it adds no crate.
 flate2 = "1.1.10"
 fs2 = "0.4.3"
+base64 = "0.22.1"
 getrandom = "0.4.3"
 hound = "3.5.1"
 libc = "0.2.191"
@@ -102,6 +104,7 @@ oxc_allocator = "0.156.0"
 oxc_ast = "0.156.0"
 oxc_ast_visit = "0.156.0"
 oxc_parser = "0.156.0"
+opus = "0.4"
 opuscule = "0.2.2"
 oxc_span = "0.156.0"
 regex = "1.13.1"

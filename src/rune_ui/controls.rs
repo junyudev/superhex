@@ -1314,7 +1314,7 @@ pub(super) fn status_dot(color: Color) -> El {
 
 /// Breathes between full and this opacity every two seconds; full under
 /// Reduce Motion.
-const PULSE: LoopSpec = LoopSpec::opacity(2.0, 0.0, 1.0, 0.45);
+pub(super) const PULSE: LoopSpec = LoopSpec::opacity(2.0, 0.0, 1.0, 0.45);
 
 /// A dot for something live: recording, listening, or waiting on macOS.
 pub(super) fn pulsing_dot(color: Color) -> El {

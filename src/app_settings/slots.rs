@@ -20,6 +20,7 @@ pub enum HotkeySlot {
     CaptureReplay,
     /// Labs › Second dictation shortcut.
     SecondDictation,
+    EnhancedDictation,
     /// Labs › Model switch shortcut.
     ModelSwitch,
     /// Labs › Meeting shortcut.
@@ -91,6 +92,17 @@ impl HotkeySlot {
             reset: |s| s.raw_dictation_hotkey = None,
             clear: Some(|s| s.raw_dictation_hotkey = None),
             reserved_against: |_, _| true,
+        },
+        SlotDescriptor {
+            slot: Self::EnhancedDictation,
+            key: "enhanced_dictation_hotkey",
+            get: |s| s.enhanced_dictation_hotkey.as_ref(),
+            set: |s, b| s.enhanced_dictation_hotkey = Some(b),
+            reset: |s| s.enhanced_dictation_hotkey = None,
+            clear: Some(|s| s.enhanced_dictation_hotkey = None),
+            reserved_against: |s, _| {
+                s.active_enhanced_trigger() == Some(super::EnhancedTrigger::Shortcut)
+            },
         },
         SlotDescriptor {
             slot: Self::SecondDictation,

@@ -1,0 +1,4 @@
+module VoiceBuddyFFI {
+    header "VoiceBuddyFFI.h"
+    export *
+}

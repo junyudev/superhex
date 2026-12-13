@@ -10,21 +10,31 @@ fn only_a_chosen_usable_configuration_can_send_audio() {
         host: "speech.example.invalid".into(),
     };
     for state in [&missing, &broken, &ready] {
+        for gpt in [false, true] {
+            assert_eq!(
+                effective(DictationBackend::Local, state, gpt),
+                DictationBackend::Local
+            );
+        }
+    }
+    assert_eq!(
+        effective(DictationBackend::VoiceBuddy, &ready, false),
+        DictationBackend::VoiceBuddy
+    );
+    for state in [&missing, &broken] {
+        // A ready GPT never takes over a cloud the person chose: only its
+        // own choice, or a failed dictation, sends audio there.
         assert_eq!(
-            effective(DictationBackend::Local, state),
+            effective(DictationBackend::VoiceBuddy, state, true),
             DictationBackend::Local
         );
     }
     assert_eq!(
-        effective(DictationBackend::VoiceBuddy, &ready),
-        DictationBackend::VoiceBuddy
+        effective(DictationBackend::Gpt, &missing, true),
+        DictationBackend::Gpt
     );
     assert_eq!(
-        effective(DictationBackend::VoiceBuddy, &missing),
-        DictationBackend::Local
-    );
-    assert_eq!(
-        effective(DictationBackend::VoiceBuddy, &broken),
+        effective(DictationBackend::Gpt, &ready, false),
         DictationBackend::Local
     );
     assert_eq!(DictationBackend::default(), DictationBackend::VoiceBuddy);
@@ -48,7 +58,7 @@ fn failures_have_safe_codes_and_rejected_never_retries() {
     for (failure, expected) in cases {
         assert_eq!(reason(&failure), expected);
         assert_eq!(expected.retryable(), failure.retryable());
-        assert!(!failure_message(expected).contains("private"));
+        assert!(!failure_message(DictationBackend::VoiceBuddy, expected).contains("private"));
     }
 }
 
@@ -89,7 +99,8 @@ fn a_rejected_session_marks_saved_setup_broken_without_retrying_and_import_clear
     let pending = capture.finish(&[]);
     let cancel = pending.canceller();
     let failed = pending.wait(&[], &cancel, || false).unwrap_err();
-    assert_eq!(failed.failure, voice_buddy::Failure::Rejected(401));
+    assert_eq!(failed.failed.failure, voice_buddy::Failure::Rejected(401));
+    assert!(!failed.gpt_tried, "GPT never stands in unless connected");
     assert!(matches!(setup(), Setup::Broken { .. }));
     assert_eq!(current_backend(), DictationBackend::Local);
     assert_eq!(

@@ -1,6 +1,74 @@
 # Dictation
 
-Part of [Hex for iPhone](../README.md).
+Part of [VoiceBuddy for iPhone](../README.md).
+
+## Speech: VoiceBuddy Cloud, GPT or this iPhone
+
+**Settings → Dictation → Speech** chooses where recordings are transcribed
+(`dictation.backend` in the App Group; the old `labs.gptDictation` switch reads
+as GPT). Cloud and GPT become choices once they are set up. Each recording keeps
+the choice it started with.
+
+**VoiceBuddy Cloud** uses the macOS client (`crates/voice-buddy`) through
+`crates/voice-buddy-ffi`, built into `.voicebuddy/VoiceBuddyFFI.xcframework`.
+Tapping it registers a new identity for this iPhone; **Use a configuration
+file…** imports one instead and copies its options. The identity is a
+device-only Keychain item the app and keyboard share. When you stop, the whole
+recording goes to the service at 16 kHz mono. The final-text deadline grows
+by 15% of the clip's length. Polishing, repetition removal, paragraph breaks
+and Traditional Chinese are the service's options. Verbatim turns polishing off
+for that recording. The text then goes through the local steps (style,
+vocabulary, learned corrections, translation), without the local cleanup
+model. A transient failure is retried once, or sent to GPT instead when this
+iPhone is signed in to ChatGPT and **Fall back to GPT** is on (the default).
+A refused identity asks you to set up again. Cloud recordings neither show live
+words nor wait for another keyboard to transcribe them.
+
+## GPT dictation and Buddy rules
+
+ChatGPT device sign-in creates its own session on this phone. GPT receives the
+recording as Ogg Opus (24 kbps, as on the Mac) once it stops, so its text comes
+a few seconds later; a long recording may take about as long again, and the
+request allows ten minutes. Meanwhile, when VoiceBuddy Cloud is set up, the
+keyboard shows its words as you speak (**Live words from VoiceBuddy Cloud**,
+`gpt.liveWords`, on by default): the audio also goes to that service, the words
+stay over the keys, never in the field, and GPT's text replaces them.
+**Service tier** picks Fast (OpenAI's priority tier, the default) or Standard
+(`gpt.serviceTier`), as on the Mac. **Usage** adds up each request's tokens from
+OpenAI's completed response for today and the last seven days, and names the
+last dictation's tokens and tier; the App Group keeps the counts, no text, for
+90 days. OpenAI refuses
+some countries and regions with a 403; sign-in and dictation say so instead of
+asking you to sign in again. The app and keyboard share a device-only
+Keychain item through their App Group. The phone never reads the Mac's Codex
+credentials. Signing out removes the phone's session and switches to VoiceBuddy
+Cloud when it is set up, else to local dictation. Access to the configured
+model depends on the account. Buddy rules comes on with GPT until you turn it
+off; the choice is kept.
+
+Each capture selects its engine when recording starts. The app, warm keyboard
+handoff and Action Button use `DictationController`. The iOS 26 keyboard can
+also capture and transcribe directly. The GPT path sends a temporary WAV,
+style, active prompts and explicit vocabulary to OpenAI, with saved rules
+only when Buddy is active. It excludes field contents and learned corrections.
+Verbatim bypasses Buddy. Local cleanup, translation, signature and live insertion
+are skipped on the GPT path. A failed request leaves the field untouched.
+The keyboard never queues GPT audio for recovery by another keyboard.
+
+The model returns dictation, an edit, a proposed rule change or a request to
+clarify. Only dictation and edits produce text. Review an addition, replacement
+or removal in the app or on the keyboard, where the review takes the keys' place
+until it is answered. An unconfirmed change expires in
+ten minutes or on the next GPT capture. The app checks the previous rules
+again before saving. Removing a saved rule in Settings takes effect at once.
+Each device can store 24 rules of 120 Unicode scalars
+each. Turning off Buddy preserves the saved list. In **Prompts**, both
+**GPT dictation** and **Buddy rules** support editing and restoring the
+default. Save to apply a draft to subsequent recordings.
+
+## Local dictation
+
+The remaining sections describe the local engines and shared capture controls.
 
 The dictation pipeline: engines and speech models, styles and cleanup,
 dictation language and translation, warm sessions and live dictation,
@@ -9,7 +77,7 @@ capture, audio and the Action Button. The keyboard's own keys are in
 
 ## App status and engines
 
-**Status:** Internal TestFlight app (`HEXMobile`), custom keyboard extension
+The upstream app consists of the host (`HEXMobile`), custom keyboard extension
 (`HEXKeyboard`), and Live Activity + Control Center widget extension
 (`HEXWidgets`). The containing app records a generation-scoped temporary WAV,
 transcribes on-device with Apple Speech on iOS 26+ (`SpeechTranscriber`, or
@@ -20,7 +88,7 @@ or after Parakeet couldn't load, goes to Apple's `SFSpeechRecognizer` on device
 only (`OnDeviceSpeechTranscriber`, chosen by `SpeechEngineChoice`). Hex removes
 each capture's file after inference, cancellation, or failure. During a warm session the keyboard
 extension sends commands and inserts completed text over the shared App Group
-(`group.anomaly.hex.mobile`). Otherwise it dictates by itself (in-keyboard
+(`group.app.jyu.voicebuddy.mobile`). Otherwise it dictates by itself (in-keyboard
 dictation, iOS 26+): iOS refuses to record from a keyboard extension
 directly, so it captures through `getUserMedia` in a hidden `WKWebView`
 under Hex's microphone permission, writes a temporary WAV, and transcribes
@@ -40,7 +108,7 @@ than starting needs (`os_proc_available_memory`: 32 MB for the first
 dictation, 24 MB once the capture web view is loaded) Dictate and the Hex key
 say "Not enough memory to dictate here" in one line with **Open Hex** and ✕
 instead, and nothing opens unless Open Hex is tapped (`KeyboardDictationBlock`);
-Dictate works again by itself once there is room. Audio never leaves the iPhone. From iOS 26 Hex
+Dictate works again by itself once there is room. Local audio stays on the iPhone. From iOS 26 Hex
 never asks for Speech Recognition access: that permission covers `SFSpeechRecognizer`,
 which Hex uses only before iOS 26, and `SpeechAnalyzer` runs without it in the app and
 the keyboard alike (a TestFlight tester who turned it off dictated, iOS 27.0.1, build 51).
@@ -921,7 +989,7 @@ transcript goes in as spoken and the keyboard says so for 8 s:
 "Couldn't translate, pasted as spoken" over the fix ("Download Chinese in
 Settings"), with **Open Hex**, the only part that opens anything, and ✕, which
 puts it away, in both keyboards; Open Hex opens Settings ›
-Dictation (`hex-dictation://keyboard/translation`). Settings keeps the
+Dictation (`voicebuddy-dictation://keyboard/translation`). Settings keeps the
 last failure (`experiments.translateDictation.lastFailure`, with Apple's
 error code, never the text) beside the download until a dictation
 translates. With Hinglish on, Hindi going into another language is
