@@ -544,6 +544,8 @@ fn the_interface_language_menu_is_system_first_then_alphabetical() {
         .iter()
         .position(|(code, _)| *code == Some("de"))
         .unwrap();
+    // General's Speech rows come first, so the window scrolls down to it.
+    scroll_into_view(&mut rt, "interface-language-control-trigger", "scroll");
     pick(&mut rt, "interface-language", deutsch);
     assert_eq!(
         rt.state.settings.ui_language.as_deref(),
@@ -3533,6 +3535,7 @@ fn the_wheel_scrolls_a_long_term_list() {
     rt.state.vocabulary = super::vocabulary::VocabularyEditor::new(&rt.state.settings.vocabulary);
     rt.invalidate();
     settle(&mut rt);
+    scroll_into_view(&mut rt, "vocabulary-control", "scroll");
     tap(&mut rt, "vocabulary-control");
     settle(&mut rt);
     let first = |rt: &Runtime<Ui>| element(rt, "term0").rect[1];
@@ -3915,6 +3918,14 @@ fn imported_model() -> TranscriptionModelId {
     )
 }
 
+/// Linux's window where VoiceBuddy Cloud isn't offered: the first run's model
+/// step downloads the recommended model, and its failures say why.
+fn without_cloud() -> Ui {
+    let mut ui = portal_fixture();
+    ui.platform.caps.voice_buddy = false;
+    ui
+}
+
 /// A pick onboarding refuses: the saved selection can't run, so the tour
 /// marks it failed and the page names it.
 fn refused_pick(rt: &mut Runtime<Ui>) {
@@ -3945,7 +3956,7 @@ fn a_found_model_this_build_cannot_run_is_not_offered() {
         found
     };
     let open = |models: Vec<crate::transcription::found_models::Found>| {
-        let mut ui = portal_fixture();
+        let mut ui = without_cloud();
         ui.found.models = models;
         onboarding::fixture(&mut ui, crate::desktop::onboarding::Step::Setup, false);
         onboarding_kit::live::fixture(&mut ui, Page::Download);
@@ -3975,7 +3986,7 @@ fn a_found_model_this_build_cannot_run_is_not_offered() {
 /// N MB" for a download that never starts.
 #[test]
 fn an_unavailable_pick_fails_the_page_instead_of_downloading_forever() {
-    let mut ui = portal_fixture();
+    let mut ui = without_cloud();
     onboarding::fixture(&mut ui, crate::desktop::onboarding::Step::Setup, false);
     onboarding_kit::live::fixture(&mut ui, Page::Download);
     let mut rt = runtime_for(ui, false, PANE_SIZE);
@@ -4024,7 +4035,7 @@ fn an_unavailable_pick_fails_the_page_instead_of_downloading_forever() {
 /// failure is the one this attempt earned, not the old one.
 #[test]
 fn retrying_after_a_refused_pick_shows_the_next_download_failure() {
-    let mut ui = portal_fixture();
+    let mut ui = without_cloud();
     onboarding::fixture(&mut ui, crate::desktop::onboarding::Step::Setup, false);
     onboarding_kit::live::fixture(&mut ui, Page::Download);
     let mut rt = runtime_for(ui, false, PANE_SIZE);
@@ -4075,7 +4086,7 @@ fn retrying_after_a_refused_pick_shows_the_next_download_failure() {
 /// someone dismissed): no page is left with no way forward.
 #[test]
 fn a_failed_pick_keeps_its_actions_without_a_reason() {
-    let mut ui = portal_fixture();
+    let mut ui = without_cloud();
     onboarding::fixture(&mut ui, crate::desktop::onboarding::Step::Setup, false);
     onboarding_kit::live::fixture(&mut ui, Page::Download);
     let mut rt = runtime_for(ui, false, PANE_SIZE);
@@ -4108,7 +4119,7 @@ fn a_failed_pick_keeps_its_actions_without_a_reason() {
 /// no Try again over the load, which would cancel the import.
 #[test]
 fn a_model_being_prepared_hides_the_refused_pick() {
-    let mut ui = portal_fixture();
+    let mut ui = without_cloud();
     onboarding::fixture(&mut ui, crate::desktop::onboarding::Step::Setup, false);
     onboarding_kit::live::fixture(&mut ui, Page::Download);
     let mut rt = runtime_for(ui, false, PANE_SIZE);
@@ -4146,7 +4157,7 @@ fn a_model_being_prepared_hides_the_refused_pick() {
 /// Try again after a plain download failure asks for that model once.
 #[test]
 fn try_again_after_a_network_failure_asks_once() {
-    let mut ui = portal_fixture();
+    let mut ui = without_cloud();
     onboarding::fixture(&mut ui, crate::desktop::onboarding::Step::Setup, false);
     onboarding_kit::live::fixture(&mut ui, Page::Download);
     let mut rt = runtime_for(ui, false, PANE_SIZE);

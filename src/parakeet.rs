@@ -209,6 +209,11 @@ impl OutputJob {
 #[derive(Default)]
 struct JobControl {
     remote_job: bool,
+    /// GPT wrote the text: chosen, or standing in for VoiceBuddy Cloud.
+    gpt_answered: AtomicBool,
+    /// What GPT's request cost, recorded with the History entry it writes.
+    #[cfg(target_os = "macos")]
+    gpt_usage: Mutex<Option<crate::dictation::gpt::usage::Usage>>,
     cancelled: AtomicBool,
     remote: Mutex<Option<voice_buddy::Canceller>>,
     /// A printing stop's reply; dropping the job unanswered tells it the
@@ -219,6 +224,14 @@ struct JobControl {
 impl JobControl {
     fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Acquire)
+    }
+    /// The cloud that wrote the text, as History names it; none when local.
+    fn cloud_name(&self) -> Option<String> {
+        #[cfg(target_os = "macos")]
+        if self.gpt_answered.load(Ordering::Acquire) {
+            return Some(crate::dictation::gpt::name());
+        }
+        self.remote_job.then(|| "VoiceBuddy Cloud".to_owned())
     }
     fn answer_print(&self, transcript: crate::control::PrintedTranscript) {
         if let Some(reply) = self
@@ -795,7 +808,16 @@ fn run_inference_worker(
         let queue_ms = total_started.elapsed().as_millis();
         let inference_started = Instant::now();
         let audio_ms = job.audio_ms;
-        let result = job.transcript.wait(&job.control).map(|transcribed| {
+        let result = job.transcript.wait(&*job.control);
+        // GPT answered on this thread, whether chosen or standing in.
+        #[cfg(target_os = "macos")]
+        {
+            *job.control
+                .gpt_usage
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = crate::dictation::gpt::usage::take();
+        }
+        let result = result.map(|transcribed| {
             tracing::info!(
                 source = transcribed.source.label(),
                 finish_ms = transcribed.finish_ms,
@@ -803,6 +825,23 @@ fn run_inference_worker(
                 "transcribed dictation"
             );
             job.context.transcription_model = transcribed.model;
+            #[cfg(target_os = "macos")]
+            {
+                use crate::transcription::engine::Source;
+                if matches!(transcribed.source, Source::Gpt | Source::BuddyEdit) {
+                    job.control.gpt_answered.store(true, Ordering::Release);
+                }
+                if transcribed.source == Source::BuddyEdit {
+                    // Skip Voice Remote, mode commands, clipboard expansion and auto-send.
+                    job.target = if job.target.is_print() {
+                        TranscriptionTarget::RawPrint
+                    } else {
+                        TranscriptionTarget::RawPaste
+                    };
+                    job.send_gate = None;
+                    return transcribed.text;
+                }
+            }
             job.context.heard_language = transcribed.language;
             let raw = transcribed.text;
             // Labs › Stop phrase: the words that finished this capture never
@@ -1001,9 +1040,17 @@ fn finish_output(
                 .as_ref()
                 .ok()
                 .and_then(|result| result.processing.clone());
+            #[cfg(target_os = "macos")]
+            let gpt_usage = control
+                .gpt_usage
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
             let result = result.and_then(|completed| {
                 output_history::deliver_completed(
-                    control.remote_job,
+                    #[cfg(target_os = "macos")]
+                    gpt_usage,
+                    control.cloud_name(),
                     target,
                     completed,
                     paste,

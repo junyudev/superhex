@@ -1,0 +1,22 @@
+[package]
+name = "voice-buddy-ffi"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "C interface to the VoiceBuddy Cloud client, for the iPhone app and keyboard"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+voice-buddy = { path = "../voice-buddy" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = "debuginfo"
+
+# Built only for iOS by ios/scripts/build-voice-buddy.sh, outside Hex's workspace.
+[workspace]

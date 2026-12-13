@@ -155,13 +155,22 @@ pub(super) fn start_service_capture_after_burst(
 }
 
 /// Streams once the hold counts, so short taps and chords never reach the
-/// model; a Toggle press is deliberate and streams at once.
+/// model: to the speech service the recording chooses then, or the local
+/// model. A Toggle press is deliberate, so a local model streams at once.
 pub(super) fn stream_when_due(
     capture: &mut DictationCapture,
     engine: &TranscriptionEngine,
     toggle: bool,
 ) {
-    if capture.is_recording() && (toggle || capture.is_intentional()) {
+    if !capture.is_recording() {
+        return;
+    }
+    if capture.is_intentional() {
+        capture.begin_dictation_stream(Some(engine));
+    } else if toggle
+        && crate::dictation::voice_buddy::current_backend()
+            == crate::dictation::backend::DictationBackend::Local
+    {
         capture.begin_stream(engine);
     }
 }

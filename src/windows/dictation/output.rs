@@ -82,34 +82,50 @@ pub(super) fn process_dictation_job(
     transformations: &crate::personal_commands::TransformationClient,
 ) -> JobResult {
     let started = Instant::now();
-    let target = match OutputTarget::from_flavour(job.flavour, job.print.is_some()) {
-        // A recording the microphone interrupted is copied, not pasted: what
-        // disrupted the microphone may have taken focus.
-        OutputTarget::Paste if job.salvaged => OutputTarget::CopyOnlyPaste,
-        OutputTarget::RawPaste if job.salvaged => OutputTarget::RawCopyOnlyPaste,
-        target => target,
-    };
+    let mut target = job.target;
     let inference_started = Instant::now();
     let mut transcription_model = None;
     let mut heard_language = None;
-    let transcription = job.transcript.wait().map(|transcribed| {
-        tracing::info!(
-            source = transcribed.source.label(),
-            finish_ms = transcribed.finish_ms,
-            audio_ms = job.audio_ms,
-            "transcribed Windows dictation"
-        );
-        transcription_model = transcribed.model;
-        heard_language = transcribed.language;
-        transcribed.text
-    });
+    let mut source = None;
+    let transcription = job
+        .transcript
+        .wait(&crate::dictation::remote::Uncancelled)
+        .map(|transcribed| {
+            tracing::info!(
+                source = transcribed.source.label(),
+                finish_ms = transcribed.finish_ms,
+                audio_ms = job.audio_ms,
+                "transcribed Windows dictation"
+            );
+            transcription_model = transcribed.model;
+            heard_language = transcribed.language;
+            source = Some(transcribed.source);
+            transcribed.text
+        });
+    // GPT answered on this thread, whether chosen or standing in.
+    let answered = crate::dictation::remote::Answered::take(source.as_ref());
+    // A Buddy edit is pasted as it is: no Output steps, no YOLO Return.
+    let buddy_edit = source == Some(crate::transcription::engine::Source::BuddyEdit);
+    if buddy_edit {
+        target = match target {
+            target if target.is_print() => OutputTarget::RawPrint,
+            target if target.is_rescued_copy_only() => OutputTarget::RawCopyOnlyPaste,
+            _ => OutputTarget::RawPaste,
+        };
+    }
     let inference_ms = inference_started.elapsed().as_millis() as u64;
     let mut context = job.context.finish();
     context.transcription_model = transcription_model;
     context.heard_language = heard_language;
     let mut copied = false;
     let mut stop_phrase_only = false;
+    let mut entry = None;
     let result = transcription.and_then(|raw_text| {
+        // A service that answered nothing (no speech, or a Buddy rule or
+        // notice now showing) finishes quietly.
+        if answered.by_service() && raw_text.trim().is_empty() {
+            return Ok(String::new());
+        }
         let raw_text = match prepare_transcript(raw_text, job.stop_phrase.as_deref(), target) {
             PreparedTranscript::StopPhraseOnly => {
                 stop_phrase_only = true;
@@ -139,7 +155,7 @@ pub(super) fn process_dictation_job(
             crate::dictation::processor::Processed::unchanged(&raw_text)
         };
         let input = DeliveryInput {
-            model: crate::history::dictation_model(),
+            model: answered.model(),
             target,
             raw_text,
             text: processed.text,
@@ -151,7 +167,7 @@ pub(super) fn process_dictation_job(
             inference_ms,
             total_started: started,
             recording: job.recording.take(),
-            allow_yolo: job.by_shortcut,
+            allow_yolo: job.by_shortcut && !buddy_edit,
         };
         let mut adapter = WindowsOutputAdapter {
             paster,
@@ -165,13 +181,16 @@ pub(super) fn process_dictation_job(
             DeliveryOutcome::Delivered {
                 text,
                 copied: was_copied,
+                recorded,
                 ..
             } => {
                 copied = was_copied;
+                entry = recorded;
                 Ok(text)
             }
         }
     });
+    answered.record(entry);
     let latency_ms = started.elapsed().as_millis().min(u128::from(u32::MAX)) as u32;
     tracing::info!(
         audio_ms = job.audio_ms,

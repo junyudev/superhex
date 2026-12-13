@@ -205,7 +205,7 @@ fn the_mic_note_follows_the_shortcut() {
 #[test]
 fn the_language_capsule_switches_only_between_different_languages() {
     let setup = |model: TranscriptionModelId, language: &str| {
-        let mut ui = portal_fixture();
+        let mut ui = without_cloud();
         ui.settings.transcription = TranscriptionSelection {
             model,
             language: language.into(),

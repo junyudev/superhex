@@ -487,6 +487,7 @@ mod tests {
         assert!(error.contains("history-stats"), "{error}");
         assert_eq!(Feature::from_name("yearly-stats"), None);
         for name in [
+            "enhanced-dictation",
             "clean-up-what-i-say",
             "clean-up-what-i-say-v2",
             "screen-vocabulary",

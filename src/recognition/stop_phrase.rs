@@ -102,6 +102,7 @@ fn finish_hands_free(
         pressed_cold,
         print,
         raw,
+        action == crate::suppression::HotkeyAction::FinishEnhanced,
         phrase,
     )
     .map(drop)

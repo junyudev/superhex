@@ -470,6 +470,8 @@ pub(super) const SCENES: &[Scene] = &[
         ui.host = platform::PlatformHost::Fixture(Vec::new());
         ui.platform.permissions.microphone =
             crate::desktop::onboarding::PermissionState::NeedsSettings;
+        // The person chose the recommended local model over VoiceBuddy Cloud.
+        ui.found.picked = Some(1);
         onboarding::fixture(ui, crate::desktop::onboarding::Step::Setup, true);
         onboarding_kit::live::fixture(ui, Page::Permissions);
     }),
@@ -506,6 +508,19 @@ pub(super) const SCENES: &[Scene] = &[
     ("mac-voice-buddy-broken", voice_buddy::broken_scene),
     ("mac-voice-buddy-options", voice_buddy::options_scene),
     ("mac-voice-buddy-local", voice_buddy::local_scene),
+    ("mac-voice-buddy-fallback", gpt::fallback_scene),
+    #[cfg(target_os = "macos")]
+    ("mac-enhanced", general::enhanced::scene),
+    #[cfg(target_os = "macos")]
+    ("mac-enhanced-menu", general::enhanced::menu_scene),
+    #[cfg(target_os = "macos")]
+    ("mac-enhanced-shortcut", general::enhanced::shortcut_scene),
+    ("mac-gpt", gpt::connect_scene),
+    ("mac-gpt-ready", gpt::ready_scene),
+    ("mac-gpt-options", gpt::options_scene),
+    ("mac-prompts", prompts::list_scene),
+    ("mac-prompt-editor", prompts::edit_scene),
+    ("mac-gpt-expired", gpt::expired_scene),
     // The microphone row following a recorded voice (`--video`), and with
     // the microphone released while idle, when no audio arrives.
     ("mac-settings-mic-level", |ui| {
@@ -1044,6 +1059,14 @@ pub(super) const SCENES: &[Scene] = &[
         *ui = mac_fixture();
         ui.platform.developer = true;
         ui.pane = Pane::HudLab;
+    }),
+    #[cfg(target_os = "macos")]
+    ("mac-buddy-rules", |ui| {
+        gpt::options_scene(ui);
+        ui.gpt.rules = Some(Ok(vec![
+            "When I finish with ‘in English’, write the rest in English.".into(),
+            "每次听到我拍手，在对应的位置插入 [鼓掌]。".into(),
+        ]));
     }),
     ("mac-labs", labs_with_some_on),
     // Where hex://labs/live-text lands: its group's chip.

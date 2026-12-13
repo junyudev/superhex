@@ -20,38 +20,7 @@ use crate::desktop::i18n::{tr, tr_fill};
 use crate::dictation::backend::{
     DictationBackend, FailureReason, FoundConfig, Setup, VoiceBuddyPreferences,
 };
-#[cfg(target_os = "macos")]
 use crate::dictation::voice_buddy as host;
-
-/// Only macOS has VoiceBuddy Cloud; the panes draw it from fixtures everywhere.
-#[cfg(not(target_os = "macos"))]
-mod host {
-    use super::{FailureReason, FoundConfig, Setup};
-
-    pub(super) fn setup() -> Setup {
-        Setup::Missing
-    }
-
-    pub(super) fn found() -> Vec<FoundConfig> {
-        Vec::new()
-    }
-
-    pub(super) fn import(_: &std::path::Path) -> Result<Setup, String> {
-        Err(String::new())
-    }
-
-    pub(super) fn create_identity() -> Result<Setup, String> {
-        Err("VoiceBuddy Cloud is available on macOS".into())
-    }
-
-    pub(super) fn forget() -> Result<(), String> {
-        Ok(())
-    }
-
-    pub(super) fn check_connection() -> Result<(), FailureReason> {
-        Err(FailureReason::NotSetUp)
-    }
-}
 
 /// The connection check Options runs.
 #[derive(Default)]
@@ -101,15 +70,10 @@ pub(super) fn in_effect(ui: &Ui) -> bool {
     chosen(ui) && matches!(ui.voice_buddy.setup, Setup::Ready { .. })
 }
 
-/// [`in_effect`] before the window has read anything, as the tour starts.
+/// A cloud (VoiceBuddy Cloud or GPT) takes dictation now, before the window
+/// has read anything, as the tour starts.
 pub(super) fn saved_in_effect(settings: &AppSettings) -> bool {
-    #[cfg(target_os = "macos")]
-    return host::effective_backend(settings) == DictationBackend::VoiceBuddy;
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = settings;
-        false
-    }
+    host::effective_backend(settings) != DictationBackend::Local
 }
 
 /// Reads the saved configuration before the tour decides what this run needs.
@@ -335,13 +299,16 @@ pub(crate) fn reason_copy(reason: FailureReason) -> &'static str {
     }
 }
 
-fn audio_goes_to(host: &str) -> String {
+pub(super) fn audio_goes_to(host: &str) -> String {
     tr_fill("Your voice goes to {} while you dictate", host)
 }
 
 /// General's choice of who turns speech into text.
 pub(super) fn backend_row(ui: &Ui, p: Paint) -> El {
-    let selected = usize::from(ui.settings.dictation_backend != DictationBackend::VoiceBuddy);
+    let selected = DictationBackend::ALL
+        .iter()
+        .position(|backend| *backend == ui.settings.dictation_backend)
+        .unwrap_or(0);
     icon_row(
         p,
         "speech",
@@ -351,16 +318,10 @@ pub(super) fn backend_row(ui: &Ui, p: Paint) -> El {
         segmented(
             p,
             "speech-backend",
-            &[tr("Cloud"), tr("Local model")],
+            &[tr("Cloud"), tr("GPT"), tr("Local model")],
             selected,
             |ui: &mut Ui, index| {
-                ui.update(|settings| {
-                    settings.dictation_backend = if index == 0 {
-                        DictationBackend::VoiceBuddy
-                    } else {
-                        DictationBackend::Local
-                    };
-                });
+                ui.update(|settings| settings.dictation_backend = DictationBackend::ALL[index]);
             },
         ),
     )
@@ -414,17 +375,16 @@ fn setup_copy(ui: &Ui) -> String {
             tr("Setting up sends your voice to the speech service while you dictate.").to_owned()
         }
     };
-    let meanwhile = if ui.picker.selected_ready(&ui.settings) {
-        tr_fill(
-            "Until then, Hex uses {}.",
-            crate::transcription::models::definition(ui.settings.transcription.model)
-                .name
-                .as_ref(),
-        )
-    } else {
-        tr("Until then, Hex can't listen.").to_owned()
-    };
-    format!("{lead} {meanwhile}")
+    format!("{lead} {}", meanwhile(ui))
+}
+
+/// What dictation does until a chosen cloud can run.
+pub(super) fn meanwhile(ui: &Ui) -> String {
+    if !ui.picker.selected_ready(&ui.settings) {
+        return tr("Until then, Hex can't listen.").to_owned();
+    }
+    let model = crate::transcription::models::definition(ui.settings.transcription.model);
+    tr_fill("Until then, Hex uses {}.", model.name.as_ref())
 }
 
 /// Sets up VoiceBuddy Cloud: its own identity, the configuration found on this Mac,
@@ -522,7 +482,8 @@ fn set(ui: &mut Ui, change: impl FnOnce(&mut VoiceBuddyPreferences)) {
     ui.update(|settings| change(&mut settings.voice_buddy));
 }
 
-fn option_rows(ui: &Ui, p: Paint) -> Vec<El> {
+/// The voice options, which shape GPT's polishing too.
+pub(super) fn option_rows(ui: &Ui, p: Paint) -> Vec<El> {
     let saved = ui.settings.voice_buddy;
     vec![
         toggle_row(
@@ -727,6 +688,12 @@ pub(super) fn broken_scene(ui: &mut Ui) {
         },
         false,
     );
+}
+/// A usable configuration, as the fixtures show it.
+pub(super) fn fixture_ready() -> Setup {
+    Setup::Ready {
+        host: FIXTURE_HOST.into(),
+    }
 }
 pub(super) fn ready_scene(ui: &mut Ui) {
     *ui = super::scenes::mac_fixture();

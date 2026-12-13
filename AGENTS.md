@@ -55,7 +55,7 @@ Hex is a local, observable native-Rust voice appliance (`anomaly.hex`) for macOS
 
 ## Repo Map
 
-- **Dictation exception to Labs:** The owner explicitly chooses VoiceBuddy Cloud as the default macOS dictation backend. Dictation stays local until the person sets up or imports a usable configuration. Keep the local `transcription` choice independent. Mouse shortcuts have graduated on macOS. See [dictation](docs/dictation.md).
+- **Dictation exception to Labs:** The owner explicitly chooses VoiceBuddy Cloud as the default dictation backend on every OS, with GPT (through the person's Codex sign-in, `src/dictation/gpt`) as a second cloud and fallback. Dictation stays local until the person sets up or imports a usable configuration, or connects Codex; Hex only reads Codex's `auth.json`, never writes or refreshes it. Keep the local `transcription` choice independent. `hex transcribe`, `POST /transcriptions` and History's Transcribe again follow the same choice (`dictation::recording`, `hex speech`). The iPhone offers the same three choices in Settings › Dictation › Speech, through `crates/voice-buddy-ffi` and its own ChatGPT sign-in ([iOS dictation](ios/docs/dictation.md)). Mouse shortcuts have graduated on macOS. See [dictation](docs/dictation.md).
 - **Audio & dictation:** `src/{audio,dictation,suppression,recognition,paste,feedback}/`, `src/keyboard*.rs`, `src/continuation.rs`.
 - **Transcription & streams:** `src/{transcription,parakeet}/`, `src/apple_speech.*` ([`docs/streams.md`](docs/streams.md)).
 - **Meetings:** `src/meeting/`, `src/calendar*`, `src/microphone_activity/`, `src/apple_intelligence.*`.

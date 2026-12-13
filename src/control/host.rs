@@ -641,7 +641,7 @@ fn status(host: &dyn Host) -> Result<ControlReply, ControlError> {
         },
         capture,
         meeting: meeting_report(),
-        dictation: super::dictation_report(&settings),
+        dictation: super::dictation_report(settings),
         model: ModelReport {
             preparing: state
                 .transcription

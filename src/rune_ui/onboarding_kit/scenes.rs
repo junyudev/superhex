@@ -22,6 +22,10 @@ pub(in crate::rune_ui) enum FirstRun {
 
 pub(in crate::rune_ui) fn first_run(ui: &mut Ui, state: FirstRun, page: Page) {
     *ui = super::super::portal_fixture();
+    // The local model step as it is where VoiceBuddy Cloud isn't offered;
+    // the speech list that leads with it is the same window on every OS
+    // (`mac-onboarding-voice-buddy`).
+    ui.platform.caps.voice_buddy = false;
     onboarding::fixture(ui, crate::desktop::onboarding::Step::Setup, true);
     match state {
         FirstRun::Fresh => onboarding::set_downloaded(ui, 8),

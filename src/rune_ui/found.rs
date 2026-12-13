@@ -359,6 +359,9 @@ pub(super) fn fixture_catalog(model: TranscriptionModelId) -> Found {
 /// exact file too, or with the recommended model picked and downloading.
 fn onboarding_scene(ui: &mut Ui, recommended_found: bool, downloading: bool) {
     *ui = super::portal_fixture();
+    // Models found on this computer, where VoiceBuddy Cloud isn't offered to
+    // lead the list (`mac-onboarding-voice-buddy-found` shows it there).
+    ui.platform.caps.voice_buddy = false;
     ui.found.models = fixture();
     if recommended_found {
         let recommended = fixture_catalog(ui.settings.transcription.model);

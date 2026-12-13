@@ -92,12 +92,33 @@ fn write_with_mode(path: &Path, contents: &[u8], private: bool) -> io::Result<()
 
 /// Replaces a private file. Unlike settings, private stores never follow a
 /// destination symlink, and their staging files are private from creation.
-#[cfg(target_os = "macos")]
 pub(crate) fn write_private_unlinked(path: &Path, contents: &[u8]) -> io::Result<()> {
     if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
         return Err(io::Error::other("the private store is a symbolic link"));
     }
     write_at(path, contents, true, true)
+}
+
+/// Opens a private store for reading without following a symlink at `path`
+/// itself, and without blocking on a device or FIFO; the caller still checks
+/// that it is a regular file. Folders on the way may be links (macOS's own
+/// `/tmp` and `/var` are).
+pub(crate) fn open_unlinked(path: &Path) -> io::Result<fs::File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    // FILE_FLAG_OPEN_REPARSE_POINT opens a link itself, which then reads as
+    // no regular file.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000);
+    }
+    options.open(path)
 }
 
 fn write_at(path: &Path, contents: &[u8], private: bool, exclusive: bool) -> io::Result<()> {

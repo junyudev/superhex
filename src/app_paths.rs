@@ -244,7 +244,6 @@ pub fn local_api_discovery_file() -> Result<PathBuf> {
     Ok(support_dir()?.join("local-api.json"))
 }
 
-#[cfg(target_os = "macos")]
 #[cfg_attr(test, allow(dead_code))] // Caller tests use an isolated synthetic store.
 pub(crate) fn voice_buddy_file() -> Result<PathBuf> {
     Ok(support_dir()?.join("voice-buddy.json"))

@@ -6,7 +6,6 @@ use super::*;
 impl DictationCapture {
     /// A recording chooses once at its intentional hold, including models
     /// that cannot stream. A settings change affects the next recording.
-    #[cfg(target_os = "macos")]
     pub(crate) fn begin_dictation_stream(&mut self, engine: Option<&TranscriptionEngine>) {
         self.begin_stream_with(
             engine,
@@ -15,7 +14,6 @@ impl DictationCapture {
         );
     }
 
-    #[cfg(target_os = "macos")]
     fn begin_stream_with(
         &mut self,
         engine: Option<&TranscriptionEngine>,
@@ -28,14 +26,31 @@ impl DictationCapture {
         let Some(recording) = &mut self.recording else {
             return;
         };
-        if recording.stream_backend == Some(backend::DictationBackend::VoiceBuddy) {
+        // A cloud's session opens once, at the choice: the capture loop asks
+        // again on every chunk, and a new session each time would pile up
+        // service connections until the process runs out of file descriptors.
+        if matches!(
+            recording.stream_backend,
+            Some(backend::DictationBackend::VoiceBuddy | backend::DictationBackend::Gpt)
+        ) {
             return;
         }
-        if *recording.stream_backend.get_or_insert(backend) == backend::DictationBackend::VoiceBuddy
-        {
-            recording.voice_buddy = start().map(Box::new);
-            recording.feed_stream();
-            return;
+        match *recording.stream_backend.get_or_insert(backend) {
+            backend::DictationBackend::VoiceBuddy => {
+                recording.voice_buddy = start().map(Box::new);
+                recording.feed_stream();
+                return;
+            }
+            // GPT hears the whole clip once it ends; VoiceBuddy Cloud, when set
+            // up, shows the words meanwhile.
+            backend::DictationBackend::Gpt => {
+                if crate::dictation::gpt::live_words() {
+                    recording.voice_buddy = start().map(|capture| Box::new(capture.previewing()));
+                    recording.feed_stream();
+                }
+                return;
+            }
+            backend::DictationBackend::Local => {}
         }
         if let Some(engine) = engine {
             self.begin_stream(engine);
@@ -43,7 +58,6 @@ impl DictationCapture {
     }
 }
 
-#[cfg(target_os = "macos")]
 impl DictationClip {
     #[cfg(test)]
     pub(crate) fn with_voice_buddy_for_test(mut self, capture: voice_buddy::Capture) -> Self {
@@ -59,7 +73,7 @@ impl DictationClip {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::cell::Cell;
@@ -128,5 +142,44 @@ mod tests {
             pending.wait(&samples, &cancel, || false).unwrap().text,
             "final"
         );
+    }
+
+    /// GPT writes a GPT recording; VoiceBuddy Cloud only shows its words, and
+    /// hands what it heard to the GPT job when the recording ends.
+    #[test]
+    fn a_gpt_recording_streams_to_voice_buddy_cloud_only_for_its_words() {
+        let origin = CaptureInstant::from_nanos(10_000_000_000);
+        let config = voice_buddy::tests::configuration();
+        let heard = ::voice_buddy::Update {
+            text: "words so far".into(),
+            polishing: false,
+        };
+        let session = ::voice_buddy::Session::scripted(vec![heard], Ok("unused".into()));
+        let mut capture = DictationCapture::new(16_000);
+        capture.start(origin);
+        capture.ingest(&vec![0.1; 6400], origin + Duration::from_millis(400));
+        capture.become_intentional(origin + Duration::from_millis(400));
+        let mut session = Some(session);
+        // The capture loop asks on every chunk: only the first opens a session.
+        for _ in 0..3 {
+            capture.begin_stream_with(None, backend::DictationBackend::Gpt, || {
+                Some(voice_buddy::Capture::new(
+                    session.take().expect("one preview session per recording"),
+                    config.clone(),
+                    ::voice_buddy::Options::default(),
+                ))
+            });
+        }
+        assert_eq!(
+            capture.report_live_text().unwrap().tentative,
+            "words so far"
+        );
+        let Finish::Transcribe(mut clip) = capture.finish(origin + Duration::from_millis(400))
+        else {
+            panic!("an intentional hold transcribes")
+        };
+        assert_eq!(clip.capture_backend(), Some(backend::DictationBackend::Gpt));
+        let (words, _plate) = clip.take_voice_buddy().unwrap().into_preview();
+        assert_eq!(words, "words so far");
     }
 }
