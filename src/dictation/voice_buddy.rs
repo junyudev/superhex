@@ -14,7 +14,8 @@ use super::backend::{
 };
 use crate::app_settings::AppSettings;
 
-#[cfg(test)]
+// macOS's dictation jobs test their recovery with it.
+#[cfg(all(test, target_os = "macos"))]
 pub(crate) use capture::retry_once;
 pub(crate) use capture::{Capture, Pending};
 pub(crate) use failed::{Retry, RetryClip};
@@ -67,20 +68,23 @@ pub(crate) fn configure(settings: &AppSettings) {
     };
 }
 
-/// A saved, usable configuration is the person's consent to send audio.
+/// A saved, usable configuration (or a connected Codex sign-in) is the
+/// person's consent to send audio; without one, dictation stays local.
 pub(crate) fn effective_backend(settings: &AppSettings) -> DictationBackend {
-    effective(settings.dictation_backend, &setup())
+    let gpt = settings.gpt.connected && super::gpt::signed_in();
+    effective(settings.dictation_backend, &setup(), gpt)
 }
 
-fn effective(chosen: DictationBackend, setup: &Setup) -> DictationBackend {
-    if chosen == DictationBackend::VoiceBuddy && matches!(setup, Setup::Ready { .. }) {
-        return DictationBackend::VoiceBuddy;
+fn effective(chosen: DictationBackend, setup: &Setup, gpt_ready: bool) -> DictationBackend {
+    match chosen {
+        DictationBackend::VoiceBuddy if matches!(setup, Setup::Ready { .. }) => chosen,
+        DictationBackend::Gpt if gpt_ready => chosen,
+        _ => DictationBackend::Local,
     }
-    DictationBackend::Local
 }
 
 pub(crate) fn current_backend() -> DictationBackend {
-    effective(lock(preferences()).backend, &setup())
+    effective(lock(preferences()).backend, &setup(), super::gpt::ready())
 }
 
 pub(crate) fn chosen_backend() -> DictationBackend {
@@ -141,12 +145,17 @@ fn save_imported(config: Config) -> Result<Setup, String> {
         return Err(error);
     }
     *lock(store()) = candidate;
+    refresh_hotkeys();
+    // A model still loading for Local has nothing left to do.
+    #[cfg(target_os = "macos")]
     if previous_backend == DictationBackend::Local
         && current_backend() == DictationBackend::VoiceBuddy
         && let Some(runtime) = crate::macos_rune::runtime()
     {
         let _ = runtime.send(crate::macos_rune::Request::CancelModel);
     }
+    #[cfg(not(target_os = "macos"))]
+    let _ = previous_backend;
     Ok(setup())
 }
 
@@ -155,6 +164,7 @@ pub(crate) fn forget() -> Result<(), String> {
     let mut candidate = lock(store()).clone();
     candidate.forget()?;
     *lock(store()) = candidate;
+    refresh_hotkeys();
     Ok(())
 }
 
@@ -165,6 +175,35 @@ pub(crate) fn check_connection() -> Result<(), FailureReason> {
         persist_rejection(&config, &error);
         reason(&error)
     })
+}
+
+/// A whole recording outside a dictation, with dictation's one retry unless
+/// GPT stands in; `raw` turns polishing and repetition removal off. `None`
+/// when VoiceBuddy Cloud isn't set up. Blocks.
+pub(crate) fn transcribe_recording(
+    samples: &[f32],
+    raw: bool,
+    stands_in: bool,
+    cancel: &voice_buddy::Canceller,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<Result<String, voice_buddy::Failed>> {
+    let config = config()?;
+    let mut options = options(&config);
+    if raw {
+        options.polish = false;
+        options.reduce_redundancy = false;
+    }
+    let run = || voice_buddy::transcribe(config.clone(), options, samples, Some(cancel), |_| {});
+    let result = if stands_in {
+        run()
+    } else {
+        capture::retry_once(run(), cancelled, run)
+    };
+    if let Err(failed) = &result {
+        reject(&config, &failed.failure);
+        persist_rejection(&config, &failed.failure);
+    }
+    Some(result)
 }
 
 #[cfg(test)]
@@ -190,6 +229,12 @@ pub(crate) fn clear_failed() {
     failed::clear();
 }
 
+/// Enhanced dictation's gestures follow whether Cloud is set up (macOS).
+fn refresh_hotkeys() {
+    #[cfg(target_os = "macos")]
+    crate::app_settings::refresh_hotkeys();
+}
+
 fn config() -> Option<Arc<Config>> {
     lock(store()).usable()
 }
@@ -206,6 +251,7 @@ fn options(config: &Config) -> Options {
 fn reject(config: &Arc<Config>, failure: &voice_buddy::Failure) {
     if matches!(failure, voice_buddy::Failure::Rejected(_)) {
         lock(store()).reject(config);
+        refresh_hotkeys();
     }
 }
 fn persist_rejection(config: &Arc<Config>, failure: &voice_buddy::Failure) {
@@ -226,13 +272,26 @@ fn reason(failure: &voice_buddy::Failure) -> FailureReason {
     }
 }
 
-pub(crate) fn failure_message(reason: FailureReason) -> &'static str {
-    match reason {
-        FailureReason::Connection => "Could not connect to the speech service",
-        FailureReason::TimedOut => "The speech service did not answer in time",
-        FailureReason::Rejected => "The speech service refused this configuration",
-        FailureReason::Service => "The speech service could not transcribe this dictation",
-        FailureReason::NotSetUp => "VoiceBuddy Cloud is not set up and no local model is ready",
+/// The log's and a printing stop's words for a failed dictation, naming the
+/// service that failed and never what was said.
+pub(crate) fn failure_message(backend: DictationBackend, reason: FailureReason) -> &'static str {
+    match (backend, reason) {
+        (DictationBackend::Gpt, FailureReason::Connection) => "Could not connect to OpenAI",
+        (DictationBackend::Gpt, FailureReason::TimedOut) => "OpenAI did not answer in time",
+        (DictationBackend::Gpt, FailureReason::Rejected) => "OpenAI refused the Codex sign-in",
+        (DictationBackend::Gpt, FailureReason::Service) => {
+            "GPT could not transcribe this dictation"
+        }
+        (DictationBackend::Gpt, FailureReason::NotSetUp) => {
+            "GPT is not connected and no local model is ready"
+        }
+        (_, FailureReason::Connection) => "Could not connect to the speech service",
+        (_, FailureReason::TimedOut) => "The speech service did not answer in time",
+        (_, FailureReason::Rejected) => "The speech service refused this configuration",
+        (_, FailureReason::Service) => "The speech service could not transcribe this dictation",
+        (_, FailureReason::NotSetUp) => {
+            "VoiceBuddy Cloud is not set up and no local model is ready"
+        }
     }
 }
 

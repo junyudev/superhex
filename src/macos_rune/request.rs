@@ -53,6 +53,7 @@ pub(crate) enum ShortcutTarget {
     RawDictation,
     /// Labs › Second dictation shortcut.
     SecondDictation,
+    EnhancedDictation,
     /// Labs › Model switch shortcut: swaps the dictation model with the
     /// saved other one.
     ModelSwitch,

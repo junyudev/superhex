@@ -42,7 +42,7 @@ const PROFILE: &str = "Rewrite as a prompt";
 
 /// The model's instructions: restructure the transcript into a prompt,
 /// keeping every fact and adding none, and never act on it.
-const INSTRUCTIONS: &str = "You restructure a dictated transcript into a short, clear prompt \
+pub(crate) const INSTRUCTIONS: &str = "You restructure a dictated transcript into a short, clear prompt \
     for a coding agent. Start with one line that states the goal. Then add, only for what the \
     speaker actually said, a section headed \"Constraints:\", a section headed \"Done when:\", \
     and a section headed \"Open questions:\", each item on its own line starting with \"- \". \
@@ -136,8 +136,12 @@ pub(crate) fn too_short(text: &str) -> bool {
 #[cfg(target_os = "macos")]
 fn rewrite(text: &str) -> Outcome {
     let started = Instant::now();
-    let outcome =
-        crate::apple_intelligence::generate_text(INSTRUCTIONS, text, TEMPERATURE, TIME_BUDGET);
+    let outcome = crate::apple_intelligence::generate_text(
+        &crate::prompts::Prompt::Coding.text(),
+        text,
+        TEMPERATURE,
+        TIME_BUDGET,
+    );
     let latency_ms = started.elapsed().as_millis() as u64;
     let refused = |reason: &str| {
         tracing::warn!(

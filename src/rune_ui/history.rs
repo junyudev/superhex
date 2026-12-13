@@ -23,6 +23,7 @@ use crate::history::{History, HistoryEntry, HistoryKind, HistoryRetention, Trans
 use crate::transcription::models::TranscriptionModelId;
 
 mod actions;
+mod again;
 mod audio;
 mod heatmap;
 mod selection;
@@ -67,9 +68,9 @@ pub(super) struct HistoryPane {
     /// Every selected entry, when several are, and the Delete confirmation
     /// while the card shows one.
     pub(super) selection: selection::Selection,
-    /// Labs › Keep recordings: the installed models Transcribe again
-    /// offers, read when its menu opens.
-    models: Vec<(TranscriptionModelId, std::borrow::Cow<'static, str>)>,
+    /// Labs › Keep recordings: the services and installed models Transcribe
+    /// again offers, read when its menu opens.
+    models: Vec<(again::Redo, std::borrow::Cow<'static, str>)>,
     /// The latest Transcribe again, for one entry.
     pub(super) again: Option<Again>,
     /// A model chosen for Transcribe again that takes a language hint,
@@ -558,20 +559,6 @@ pub(super) fn clear(ui: &mut Ui) {
     }
 }
 
-/// The models Transcribe again can use: every available one that is
-/// installed for the language it would run in.
-fn installed_models(ui: &Ui) -> Vec<(TranscriptionModelId, std::borrow::Cow<'static, str>)> {
-    crate::transcription::models::all_models()
-        .into_iter()
-        .filter(|model| model.available())
-        .filter(|model| {
-            let selection = ui.settings.transcription_for_model(model.id);
-            crate::transcription::models::is_installed(model, &selection.language)
-        })
-        .map(|model| (model.id, model.name.clone()))
-        .collect()
-}
-
 /// The languages Transcribe again offers for `model`: Auto when it detects
 /// the language, then the ones it supports. `None` when it takes no hint, or
 /// has only one, so there is nothing to choose.
@@ -587,7 +574,7 @@ pub(super) fn choose_model(ui: &mut Ui, id: u64, model: TranscriptionModelId, na
     ui.open = None;
     let Some(choices) = language_choices(model) else {
         ui.history.pending = None;
-        transcribe_again(ui, id, model, name, None);
+        transcribe_again(ui, id, again::Redo::Model(model), name, None);
         return;
     };
     let saved = &ui.settings.transcription.language;
@@ -610,22 +597,16 @@ fn transcribe_pending(ui: &mut Ui) {
         transcribe_again(
             ui,
             pending.id,
-            pending.model,
+            again::Redo::Model(pending.model),
             &pending.name,
             Some(&pending.language),
         );
     }
 }
 
-/// Starts transcribing entry `id`'s recording again with `model`, in
-/// `language` for this run only, or the model's usual language.
-fn transcribe_again(
-    ui: &mut Ui,
-    id: u64,
-    model: TranscriptionModelId,
-    name: &str,
-    language: Option<&str>,
-) {
+/// Starts transcribing entry `id`'s recording again with `redo`: a model in
+/// `language` for this run only (or its usual language), or a service.
+fn transcribe_again(ui: &mut Ui, id: u64, redo: again::Redo, name: &str, language: Option<&str>) {
     ui.open = None;
     if ui
         .history
@@ -643,16 +624,22 @@ fn transcribe_again(
     else {
         return;
     };
-    let mut selection = ui.settings.transcription_for_model(model);
-    if let Some(language) = language {
-        selection.language = language.into();
-    }
+    let run = match redo {
+        again::Redo::Speech(speech) => again::Run::Speech(speech),
+        again::Redo::Model(model) => {
+            let mut selection = ui.settings.transcription_for_model(model);
+            if let Some(language) = language {
+                selection.language = language.into();
+            }
+            again::Run::Model(selection)
+        }
+    };
     let (sender, receiver) = channel();
     let waker = ui.modes.waker.clone();
     let started = std::thread::Builder::new()
         .name("hex-transcribe-again".into())
         .spawn(move || {
-            let _ = sender.send(crate::history::recordings::retranscribe(&path, selection));
+            let _ = sender.send(again::run(&path, run));
             if let Some(waker) = &waker {
                 waker();
             }
@@ -1022,6 +1009,7 @@ fn detail(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
     if let Some(model) = model_label(entry.model.as_deref(), entry.language.as_deref()) {
         facts.push((tr("Speech model"), model, None));
     }
+    facts.extend(super::gpt_usage::history_fact(ui, id));
     facts.push((tr("Latency"), latency, Some(timings)));
     // Labs › History actions: the same entry, cleaned beside its original.
     let changed = entry.raw_text.trim() != entry.final_text.trim();
@@ -1157,7 +1145,7 @@ fn again_section(ui: &Ui, p: Paint, id: u64, layer: &mut Vec<El>) -> El {
             if ui.open == Some(Menu::HistoryAgain) {
                 ui.open = None;
             } else {
-                ui.history.models = installed_models(ui);
+                ui.history.models = again::choices(ui);
                 ui.open = Some(Menu::HistoryAgain);
             }
         })
@@ -1168,9 +1156,11 @@ fn again_section(ui: &Ui, p: Paint, id: u64, layer: &mut Vec<El>) -> El {
                 .models
                 .iter()
                 .find(|(_, name)| name == choice)
-                .map(|(model, name)| (*model, name.to_string()));
-            if let Some((model, name)) = chosen {
-                choose_model(ui, id, model, &name);
+                .map(|(redo, name)| (*redo, name.to_string()));
+            match chosen {
+                Some((again::Redo::Model(model), name)) => choose_model(ui, id, model, &name),
+                Some((redo, name)) => transcribe_again(ui, id, redo, &name, None),
+                None => {}
             }
         })
         .build(p.k, layer)

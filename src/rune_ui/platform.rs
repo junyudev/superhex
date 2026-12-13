@@ -89,7 +89,7 @@ pub(super) struct Capabilities {
     /// Hex links its own `hex` onto PATH: General's Control with an agent
     /// installs the link and its sheet has a Command-line tool row (macOS).
     pub(super) cli_link: bool,
-    /// Dictation can go through the VoiceBuddy Cloud speech service (macOS).
+    /// Dictation can go through VoiceBuddy Cloud or GPT, with Buddy rules.
     pub(super) voice_buddy: bool,
 }
 
@@ -117,7 +117,7 @@ impl Capabilities {
         meeting_import: false,
         airpods_direct_capture: true,
         cli_link: false,
-        voice_buddy: false,
+        voice_buddy: true,
     };
 
     pub(super) const MACOS: Self = Self {
@@ -169,7 +169,7 @@ impl Capabilities {
         meeting_import: false,
         airpods_direct_capture: false,
         cli_link: false,
-        voice_buddy: false,
+        voice_buddy: true,
     };
 
     /// This OS's capabilities, with the rows its window host decides.
@@ -330,6 +330,7 @@ pub(super) enum MouseAccessNeeded {
     /// macOS can ask.
     Ask,
     /// It was refused: only System Settings can turn it on.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Settings,
 }
 
@@ -994,10 +995,6 @@ impl Difference {
 
 #[cfg(test)]
 const DIFFERENCES: &[(&str, Difference)] = &[
-    (
-        "voice_buddy",
-        Difference::Pending("the speech client is only wired into macOS's capture loop"),
-    ),
     (
         "calendar",
         Difference::OsPattern("EventKit; there is no cross-platform calendar source"),

@@ -149,6 +149,13 @@ impl Pieces {
         })
     }
 
+    /// Pieces of at most `samples` instead of [`PIECE_SAMPLES`]: a speech
+    /// service takes minutes at once, and hears each piece's context whole.
+    pub(crate) fn with_piece(mut self, samples: usize) -> Self {
+        self.buffer.piece = samples.max(1);
+        self
+    }
+
     /// A WAV's every sample read once without keeping any, then rewound, so
     /// a truncated or corrupt file is refused before any transcription rather
     /// than after minutes of it. Compressed audio is decoded only once, as it
@@ -251,22 +258,30 @@ impl Pieces {
 
 /// 16 kHz samples waiting to be cut, never more than one piece plus the block
 /// that completed it.
-#[derive(Default)]
 pub(super) struct PieceBuffer {
     samples: Vec<f32>,
+    /// The longest piece: [`PIECE_SAMPLES`] unless [`Pieces::with_piece`].
+    piece: usize,
+}
+
+impl Default for PieceBuffer {
+    fn default() -> Self {
+        Self {
+            samples: Vec::new(),
+            piece: PIECE_SAMPLES,
+        }
+    }
 }
 
 impl PieceBuffer {
     /// Appends `samples` and returns every piece they completed, each cut
-    /// through the quietest 100 ms near its 30 s end as
+    /// through the quietest 100 ms near its end as
     /// [`crate::transcription::gguf_session::chunk_ranges`] cuts a long clip.
     pub(super) fn push(&mut self, samples: &[f32]) -> Vec<Vec<f32>> {
         self.samples.extend_from_slice(samples);
         let mut pieces = Vec::new();
-        while self.samples.len() > PIECE_SAMPLES {
-            let rest = self
-                .samples
-                .split_off(quiet_cut(&self.samples, PIECE_SAMPLES));
+        while self.samples.len() > self.piece {
+            let rest = self.samples.split_off(quiet_cut(&self.samples, self.piece));
             pieces.push(std::mem::replace(&mut self.samples, rest));
         }
         pieces
@@ -459,6 +474,20 @@ mod tests {
             samples,
             "every sample appears once, in order"
         );
+    }
+
+    #[test]
+    fn a_speech_service_takes_longer_pieces() {
+        let samples = paced(16_000, 95);
+        let mut buffer = PieceBuffer {
+            piece: 60 * 16_000,
+            ..PieceBuffer::default()
+        };
+        let mut pieces = buffer.push(&samples);
+        pieces.extend(buffer.take_rest());
+        assert_eq!(pieces.len(), 2);
+        assert!(pieces.iter().all(|piece| piece.len() <= 60 * 16_000));
+        assert_eq!(pieces.concat(), samples);
     }
 
     #[test]

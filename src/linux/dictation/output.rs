@@ -146,6 +146,7 @@ impl DictationOutput {
         typing: Option<crate::linux::live_typing::Session>,
         context: crate::dictation::context::ContextSnapshot,
         by_shortcut: bool,
+        answered: crate::dictation::remote::Answered,
     ) -> Result<String> {
         let processed = if target.processes() {
             let modes = self
@@ -164,7 +165,7 @@ impl DictationOutput {
             crate::dictation::processor::Processed::unchanged(raw_text.trim())
         };
         let input = DeliveryInput {
-            model: crate::history::dictation_model(),
+            model: answered.model(),
             target,
             raw_text,
             text: processed.text,
@@ -187,7 +188,10 @@ impl DictationOutput {
         match deliver(input, self.history.as_ref(), &mut adapter).map_err(|error| eyre!(error))? {
             DeliveryOutcome::VoicePromptNothing => Ok(String::new()),
             DeliveryOutcome::EmptyOutput => Err(eyre!(EMPTY_PROCESSED_ERROR)),
-            DeliveryOutcome::Delivered { text, .. } => Ok(text),
+            DeliveryOutcome::Delivered { text, recorded, .. } => {
+                answered.record(recorded);
+                Ok(text)
+            }
         }
     }
 }

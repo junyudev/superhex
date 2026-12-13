@@ -21,7 +21,7 @@ actor AppleSpeechAssetReservations {
     /// `reserver` and `releaser` are Apple's calls, swapped out in tests.
     init(
         reserver: @escaping @Sendable (Locale) async -> Void = { await AppleSpeechAssets.reserve($0) },
-        releaser: @escaping @Sendable (Locale) async -> Void = { _ = await AssetInventory.release(reservedLocale: $0) }
+        releaser: @escaping @Sendable (Locale) async -> Void = { await AppleSpeechAssets.release($0) }
     ) {
         self.reserver = reserver
         self.releaser = releaser

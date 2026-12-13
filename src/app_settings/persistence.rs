@@ -222,6 +222,10 @@ impl AppSettings {
         crate::dictation::vocabulary::apply(&settings.vocabulary, settings.vocabulary_boost);
         #[cfg(not(target_os = "macos"))]
         crate::transcription::local_transcriber::set_device(settings.transcription_device);
+        // An upload may name VoiceBuddy Cloud or GPT (`speech=`), with the
+        // person's voice options and GPT choices.
+        crate::dictation::voice_buddy::configure(&settings);
+        crate::dictation::gpt::configure(&settings);
         Some(settings)
     }
 
@@ -680,8 +684,24 @@ fn drop_shadowed_aliases(value: &mut Value) {
     }
 }
 
+/// VoiceBuddy 1.1.0 saved the trigger inside Labs. Promote the choice
+/// before validation so recovery and the next save see the same keys.
+fn promote_enhanced_trigger(value: &mut Value) {
+    let Some(root) = value.as_object_mut() else {
+        return;
+    };
+    let Some(Value::Object(labs)) = root.get_mut("labs") else {
+        return;
+    };
+    labs.remove("enhanced_dictation");
+    if let Some(choice) = labs.remove("enhanced_trigger") {
+        root.entry("enhanced_trigger").or_insert(choice);
+    }
+}
+
 fn decode_value(value: &mut Value) -> (AppSettings, bool) {
     drop_shadowed_aliases(value);
+    promote_enhanced_trigger(value);
     let mut repaired = false;
     loop {
         match serde_path_to_error::deserialize::<_, AppSettings>(&*value) {

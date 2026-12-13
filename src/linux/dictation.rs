@@ -27,13 +27,14 @@ use crate::linux::input::{
 };
 use crate::linux::paste::LinuxPaster;
 use crate::linux::rune_hud::LinuxIndicator;
-use crate::transcription::engine::{PendingTranscript, TranscriptionEngine};
+use crate::transcription::engine::TranscriptionEngine;
 use crate::transcription::local_transcriber::LocalTranscriber;
 
 const UPDATE_INTERVAL: Duration = Duration::from_millis(20);
 
 mod gap;
 mod output;
+mod retry;
 mod shortcuts;
 mod typing;
 
@@ -51,7 +52,7 @@ use shortcuts::{reregister, shortcuts};
 use typing::CaptureTyping;
 
 struct Job {
-    transcript: PendingTranscript,
+    transcript: crate::dictation::remote::Transcript,
     context: crate::linux::context::PendingContext,
     audio_ms: u64,
     /// The language the model was asked for at submission.
@@ -253,7 +254,15 @@ pub(crate) fn run(
             let mut stop_phrase_only = false;
             let mut latency_ms = 0_u32;
             let result = (|| -> Result<String> {
-                let transcribed = job.transcript.wait().map_err(|error| eyre!(error))?;
+                let transcribed = job.transcript.wait(&crate::dictation::remote::Uncancelled);
+                // GPT answered on this thread, whether chosen or standing in.
+                let answered = crate::dictation::remote::Answered::take(
+                    transcribed
+                        .as_ref()
+                        .ok()
+                        .map(|transcribed| &transcribed.source),
+                );
+                let transcribed = transcribed.map_err(|error| eyre!(error))?;
                 let inference_ms = started.elapsed().as_millis() as u64;
                 latency_ms = inference_ms.min(u64::from(u32::MAX)) as u32;
                 tracing::info!(
@@ -266,7 +275,25 @@ pub(crate) fn run(
                     EMPTY_TRANSCRIPT_ERROR, InsertPlan, InsertResult, OutputTarget,
                     PreparedTranscript, prepare_transcript,
                 };
-                let target = OutputTarget::from_flavour(job.flavour, kind == OutputKind::Printed);
+                let mut target =
+                    OutputTarget::from_flavour(job.flavour, kind == OutputKind::Printed);
+                // A service that answered nothing (no speech, or a Buddy rule
+                // or notice now showing) finishes quietly; a Buddy edit is
+                // pasted as it is, with no Output steps or YOLO Return.
+                if answered.by_service() && transcribed.text.trim().is_empty() {
+                    if let Some(session) = job.typing.take() {
+                        session.cancel();
+                    }
+                    answered.record(None);
+                    return Ok(String::new());
+                }
+                if transcribed.source == crate::transcription::engine::Source::BuddyEdit {
+                    target = OutputTarget::from_flavour(
+                        crate::dictation::DictationFlavour::Raw,
+                        target.is_print(),
+                    );
+                    job.by_shortcut = false;
+                }
                 let text = match prepare_transcript(
                     transcribed.text,
                     job.stop_phrase.as_deref(),
@@ -337,6 +364,7 @@ pub(crate) fn run(
                     job.typing.take(),
                     context,
                     job.by_shortcut,
+                    answered,
                 )
             })()
             .map_err(|error| format!("{error:#}"));
@@ -941,6 +969,13 @@ pub(crate) fn run(
                 _ => {}
             }
         }
+        let idle = !capture.is_recording()
+            && !start_pending
+            && finishing.is_none()
+            && !service.is_active();
+        if retry::queue_retry(&engine, &jobs, &mut pending, idle)? {
+            events.dictation(DictationPhase::Transcribing, "")?;
+        }
         while let Ok(done) = results.try_recv() {
             let OutputResult {
                 kind,
@@ -1409,28 +1444,18 @@ fn submit_capture(
             events.dictation(DictationPhase::Discarded, "")?;
             return Ok(silent);
         }
-        Finish::Transcribe(mut clip) => {
-            let audio_ms = clip.duration_ms();
-            let mut stream = clip.take_stream();
-            let pause_chunks = clip.take_pause_chunks();
-            let samples = clip.into_transcription_samples();
-            let language = engine
-                .held_selection()
-                .unwrap_or_else(|| crate::app_settings::transcription_selection().1)
-                .language;
-            if let Some(stream) = &mut stream {
-                stream.set_punctuates_downstream(crate::dictation::cleanup::will_punctuate(
-                    !flavour.raw(),
-                    &language,
-                ));
-            }
-            let recording = crate::history::Recording::keep(&samples);
+        Finish::Transcribe(clip) => {
+            let target = crate::dictation::modes::output::OutputTarget::from_flavour(
+                flavour,
+                print.is_some(),
+            );
+            let submitted = crate::dictation::remote::submit(clip, target, engine)?;
             let job = OutputJob::Dictation(Box::new(Job {
-                transcript: engine.finish(stream, pause_chunks, samples)?,
+                transcript: submitted.transcript,
                 context,
-                audio_ms,
-                language,
-                recording,
+                audio_ms: submitted.audio_ms,
+                language: submitted.language,
+                recording: submitted.recording,
                 print,
                 flavour,
                 typing: typing.map(|CaptureTyping { session, .. }| session),
@@ -1990,6 +2015,7 @@ mod tests {
             None,
             Default::default(),
             true,
+            Default::default(),
         );
 
         assert!(result.is_err(), "the failed paste is still reported");

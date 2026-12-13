@@ -24,7 +24,7 @@ extension DictationController {
         }
         let fits = SpeechEngineChoice.current.parakeetFitsBesideAppleSpeech
         Task { [weak self] in
-            guard let self else { return }
+            guard let self, !self.usesRemote else { return }
             if await Self.appleSpeechLanguage(picked: AppleSpeechTranscriber.preferredLanguage(), parakeetFits: fits) != nil {
                 self.engine = .appleSpeech
                 self.prepareModel()
@@ -72,6 +72,7 @@ extension DictationController {
     /// Once an engine is ready or the 14-language model finishes downloading, loads it beside the
     /// active engine when enabled and supported.
     func syncCohereNano() {
+        guard !usesRemote else { return }
         guard CohereNanoSettings().isEnabled else {
             CohereNanoDownload.shared.settle()
             return
@@ -186,6 +187,7 @@ extension DictationController {
     /// loads it beside the engine that dictates, when the experiment wants it and it isn't the
     /// one dictating already.
     func syncMultilingualParakeet() {
+        guard !usesRemote else { return }
         guard MultilingualParakeetSettings().isEnabled else {
             multilingualDownload.settle()
             return

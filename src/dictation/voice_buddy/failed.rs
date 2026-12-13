@@ -3,9 +3,9 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use super::super::backend::{FailedAction, FailedDictation, FailureReason};
+use super::super::backend::{DictationBackend, FailedAction, FailedDictation, FailureReason};
 use super::lock;
-use crate::parakeet::TranscriptionTarget;
+use crate::dictation::modes::output::OutputTarget as TranscriptionTarget;
 
 const MAX_ENTRIES: usize = 8;
 const MAX_AUDIO_BYTES: usize = 128 * 1024 * 1024;
@@ -20,6 +20,32 @@ pub(crate) struct RetryClip {
     pub target: TranscriptionTarget,
     /// A manual retry that hears nothing still offers the previous hypothesis.
     pub fallback_heard: String,
+    /// Who was asked for its text.
+    pub backend: DictationBackend,
+    /// GPT stood in for VoiceBuddy Cloud and couldn't finish it either.
+    pub gpt_tried: bool,
+    /// An explicit enhancement retry must interpret the same spoken instructions.
+    pub enhanced: bool,
+}
+
+impl RetryClip {
+    pub(crate) fn new(
+        samples: Vec<f32>,
+        audio_ms: u64,
+        target: TranscriptionTarget,
+        fallback_heard: String,
+        backend: DictationBackend,
+    ) -> Self {
+        Self {
+            samples: samples.into(),
+            audio_ms,
+            target,
+            fallback_heard,
+            backend,
+            gpt_tried: false,
+            enhanced: false,
+        }
+    }
 }
 
 pub(crate) struct Retry {
@@ -80,7 +106,9 @@ impl Board {
             summary: FailedDictation {
                 id: self.next_id,
                 audio_ms: clip.audio_ms,
+                backend: clip.backend,
                 reason,
+                gpt_tried: clip.gpt_tried,
                 heard,
             },
             clip,
@@ -208,6 +236,9 @@ mod tests {
             audio_ms: 10,
             target: TranscriptionTarget::Paste,
             fallback_heard: String::new(),
+            backend: DictationBackend::VoiceBuddy,
+            gpt_tried: false,
+            enhanced: false,
         }
     }
     #[test]

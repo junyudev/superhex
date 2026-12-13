@@ -22,6 +22,7 @@ mod meeting_events;
 mod meeting_levels;
 mod model_prepare;
 pub(crate) mod processing;
+mod speech;
 mod streams;
 mod text_processing;
 pub(crate) mod timestamps;
@@ -850,7 +851,7 @@ fn http_worker(pending: Arc<Mutex<Receiver<TcpStream>>>, context: Arc<HttpContex
                 }
             }
             RequestAction::Transcribe {
-                selection,
+                engine,
                 content_length,
                 body_prefix,
                 admission,
@@ -860,7 +861,7 @@ fn http_worker(pending: Arc<Mutex<Receiver<TcpStream>>>, context: Arc<HttpContex
                 let response = transcribe_audio(
                     &mut stream,
                     transcriptions::Admitted {
-                        selection,
+                        engine,
                         admission,
                         guard: processing,
                         timings: timestamps,
@@ -1151,21 +1152,30 @@ fn transcription_action(
     if content_length > MAX_AUDIO_BYTES {
         return RequestAction::Respond(HttpResponse::code(413, "resource-exhausted"));
     }
-    let selection = match transcription_selection(&request.path) {
-        Ok(selection) => selection,
-        Err(code) => {
-            return RequestAction::Respond(HttpResponse::code(400, code));
-        }
+    let engine = match speech::engine(&request.path, transcription_selection) {
+        Ok(engine) => engine,
+        Err((status, code)) => return RequestAction::Respond(HttpResponse::code(status, code)),
     };
-    let model = crate::transcription::models::definition(selection.model);
-    if !crate::transcription::readiness::is_ready(&model, &selection.language) {
+    let ready = match &engine {
+        speech::Engine::Local(selection) => crate::transcription::readiness::is_ready(
+            &crate::transcription::models::definition(selection.model),
+            &selection.language,
+        ),
+        speech::Engine::Speech { .. }
+            if requested != crate::transcription::transcript::TimestampLevel::None =>
+        {
+            return RequestAction::Respond(HttpResponse::code(422, "unsupported-timestamps"));
+        }
+        speech::Engine::Speech { .. } => true,
+    };
+    if !ready {
         return RequestAction::Respond(HttpResponse::code(409, "model-not-ready"));
     }
     let Some(admission) = transcription.admit_audio() else {
         return RequestAction::Respond(HttpResponse::code(429, "queue-full"));
     };
     RequestAction::Transcribe {
-        selection,
+        engine,
         content_length,
         body_prefix: request.body_prefix,
         admission,
@@ -1373,7 +1383,7 @@ enum RequestAction {
         selection: crate::transcription::models::TranscriptionSelection,
     },
     Transcribe {
-        selection: crate::transcription::models::TranscriptionSelection,
+        engine: speech::Engine,
         content_length: usize,
         body_prefix: Vec<u8>,
         admission: crate::transcription::service::AudioAdmission,

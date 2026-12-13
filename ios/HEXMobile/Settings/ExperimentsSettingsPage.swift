@@ -7,6 +7,7 @@ import SwiftUI
 /// them too. Smart context autocorrect is the one with a download (`TypingLMDownload`), shown
 /// under its switch.
 struct ExperimentsSettingsPage: View {
+    var dictation: DictationController = .shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var revision = 0
     @State private var cleanupAvailability = AppleIntelligenceCleanupAvailability.current

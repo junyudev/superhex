@@ -244,6 +244,11 @@ pub fn open(event_path: PathBuf, shutdown: &'static AtomicBool, start_hidden: bo
     };
     let hud = crate::rune_hud::install(&mut app);
     crate::rune_ui::live_text::install(&mut app, crate::rune_hud::live_text_place);
+    crate::rune_ui::dictation_failed::install(&mut app, crate::rune_hud::live_text_place, {
+        let window = window.clone();
+        move || crate::rune_ui::open_settings(&window)
+    });
+    crate::rune_ui::buddy_rule::install(&mut app, crate::rune_hud::live_text_place);
     // The capture capsule, picker, and ink; the runtime thread keeps them to
     // follow Show in screen recordings.
     let capture_overlays =

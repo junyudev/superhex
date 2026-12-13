@@ -99,12 +99,15 @@ struct ContentView: View {
                 TranslationSessionHostView()
             }
         }
-        .task { keyboardSpeech.start { dictation.engine } }
+        .task(id: dictation.usesRemote) {
+            if !dictation.usesRemote { keyboardSpeech.start { dictation.engine } }
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background:
                 keyboardCheckWasInBackground = true
             case .active:
+                guard !dictation.usesRemote else { return }
                 // Only after a real background trip: an alert, Face ID or Control Center goes
                 // inactive and back without suspending anything, and launch starts active. The
                 // app's own preparation resumes in HEXMobileApp, which tracks it the same way.
@@ -167,7 +170,7 @@ struct ContentView: View {
 
     private var setupStepsLeft: Int {
         // The Hex key's own model counts: Ready means dictation works in other apps.
-        setupMonitor.stepsLeft(modelReady: dictation.isModelReady && keyboardSpeech.isReady)
+        setupMonitor.stepsLeft(modelReady: dictation.usesRemote || (dictation.isModelReady && keyboardSpeech.isReady))
     }
 
     private var hasTranscript: Bool {
@@ -324,6 +327,7 @@ struct ContentView: View {
             headerRow
 
             stageBar
+            BuddyReviewPanel()
 
             if hasTranscript {
                 transcriptCard
@@ -342,18 +346,20 @@ struct ContentView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
             }
 
-            // Settings › Dictation › Model: Multilingual: its download or load, beside dictation.
-            MultilingualModelStatus(
-                download: dictation.multilingualDownload,
-                retry: { dictation.retryMultilingualParakeet() },
-                turnOff: { dictation.turnOffMultilingualParakeet() },
-                useMobileData: { dictation.useMobileDataForMultilingualParakeet() }
-            )
+            if !dictation.usesRemote {
+                // Settings › Dictation › Model: Multilingual: its download or load, beside dictation.
+                MultilingualModelStatus(
+                    download: dictation.multilingualDownload,
+                    retry: { dictation.retryMultilingualParakeet() },
+                    turnOff: { dictation.turnOffMultilingualParakeet() },
+                    useMobileData: { dictation.useMobileDataForMultilingualParakeet() }
+                )
 
-            SpeechModelHomeCard(download: KeyboardParakeetDownload.shared, open: {
-                dictationOpensAtSpeechModel = true
-                settingsPath = [.dictation]
-            })
+                SpeechModelHomeCard(download: KeyboardParakeetDownload.shared, open: {
+                    dictationOpensAtSpeechModel = true
+                    settingsPath = [.dictation]
+                })
+            }
 
             if setupMonitor.needsAllowPasteSetting {
                 AllowPasteBanner(
@@ -440,7 +446,11 @@ struct ContentView: View {
     private func settingsPage(_ page: SettingsPage) -> some View {
         switch page {
         case .dictation:
-            DictationSettingsPage(dictation: dictation, opensAtSpeechModel: dictationOpensAtSpeechModel)
+            switch SettingsSnapshotFixture.scene {
+            case "settings-dictation-speech", "settings-dictation-speech-end": SpeechSettingsPage(dictation: dictation)
+            case "settings-dictation-gpt": GPTSettingsPage(dictation: dictation)
+            default: DictationSettingsPage(dictation: dictation, opensAtSpeechModel: dictationOpensAtSpeechModel)
+            }
         case .keyboard:
             KeyboardSettingsPage(
                 fullAccessOn: setupMonitor.fullAccessOn,
@@ -450,7 +460,7 @@ struct ContentView: View {
         case .privacy:
             PrivacySettingsPage()
         case .experiments:
-            ExperimentsSettingsPage()
+            ExperimentsSettingsPage(dictation: dictation)
         }
     }
 
@@ -467,7 +477,7 @@ struct ContentView: View {
                 color: showRecordingPill ? HexTheme.warmPearl : HexTheme.textBase
             )
 
-            Text("VoiceBuddy")
+            Text(dictation.usesRemote ? "VoiceBuddy · \(dictation.usesGPT ? "GPT" : "Cloud")" : "VoiceBuddy")
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .font(.title3.weight(.semibold))
                 .tracking(-0.2)

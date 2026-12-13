@@ -16,6 +16,7 @@ mod launch;
 mod local_models;
 mod prepare;
 mod progress;
+mod speech;
 mod transcribe;
 
 use clap::{Args, Subcommand};
@@ -109,15 +110,23 @@ pub enum ControlCli {
         #[command(flatten)]
         output: Output,
     },
-    /// Transcribe an audio or video file with the selected model and print
-    /// the text.
+    /// Transcribe an audio or video file where dictation goes and print the
+    /// text.
     ///
-    /// Reads WAV, M4A/MP4/MOV (AAC, ALAC), CAF, AIFF, MP3, FLAC, Ogg and
-    /// WebM (Vorbis, Opus). Works with Hex stopped. Nothing is pasted, saved
-    /// to History, or processed.
+    /// With VoiceBuddy Cloud or GPT chosen (`hex speech`), the file goes to
+    /// that service and stderr says so; `--speech local` or `--model` keeps it
+    /// on this computer. Reads WAV, M4A/MP4/MOV (AAC, ALAC), CAF, AIFF, MP3,
+    /// FLAC, Ogg and WebM (Vorbis, Opus). Works with Hex stopped. Nothing is
+    /// pasted, saved to History, or processed.
     Transcribe {
         /// The recording to transcribe.
         file: std::path::PathBuf,
+        /// Where it goes (default: where dictation goes).
+        #[arg(long, value_enum, conflicts_with = "model")]
+        speech: Option<speech::Speech>,
+        /// The words as spoken: VoiceBuddy Cloud and GPT don't polish them.
+        #[arg(long)]
+        raw: bool,
         /// A model id from `hex model list` (default: the selected model).
         #[arg(long)]
         model: Option<String>,
@@ -140,6 +149,14 @@ pub enum ControlCli {
     Settings {
         #[command(subcommand)]
         command: SettingsCommand,
+    },
+    /// Show where dictation's speech goes and what each service needs, or
+    /// change it.
+    Speech {
+        #[command(subcommand)]
+        command: Option<speech::SpeechCommand>,
+        #[command(flatten)]
+        output: Output,
     },
     /// List, switch, install, and import transcription models.
     #[command(visible_alias = "models")]
@@ -476,10 +493,13 @@ pub fn run(command: ControlCli, top_level: impl FnOnce() -> clap::Command) -> u8
         ControlCli::TypedText { output } => send(ControlCommand::TypedText, output),
         ControlCli::Transcribe {
             file,
+            speech,
+            raw,
             model,
             language,
             output,
-        } => transcribe::run(file, model, language, output),
+        } => transcribe::run(file, model, language, speech, raw, output),
+        ControlCli::Speech { command, output } => speech::run(command, output),
         ControlCli::Screenshot { pick, output } => {
             send(ControlCommand::Screenshot { pick }, output)
         }

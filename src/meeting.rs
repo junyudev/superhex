@@ -26,7 +26,7 @@ const IMPORT_PENDING_FILE: &str = "import.pending";
 
 pub(crate) mod audio_source;
 mod capture;
-mod chapters;
+pub(crate) mod chapters;
 mod chunk_level;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) mod detection;
@@ -67,7 +67,7 @@ mod language;
 mod loopback_route;
 mod markdown;
 pub(crate) mod mcp;
-mod notes;
+pub(crate) mod notes;
 mod notes_file;
 pub mod query;
 pub mod radar;

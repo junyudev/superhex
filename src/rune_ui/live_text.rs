@@ -39,6 +39,8 @@ pub(crate) struct Plate {
     stable: String,
     tentative: String,
     phase: Phase,
+    /// How far the finishing hold has progressed, or 100 once GPT is selected.
+    enhancement: u8,
     /// Why the last dictation failed, shown instead of the live words while
     /// it lasts.
     failure: Option<String>,
@@ -61,6 +63,10 @@ impl Plate {
     fn words_ended(&mut self) {
         self.live = false;
         self.phase = Phase::Hearing;
+        if self.enhancement > 0 {
+            self.stable.clear();
+            self.tentative.clear();
+        }
     }
 
     fn show_failure(&mut self, message: String) {
@@ -77,7 +83,7 @@ impl Plate {
 
     /// Nothing live or failed remains to justify the plate.
     fn should_hide(&self) -> bool {
-        !self.live && self.failure.is_none()
+        !self.live && self.failure.is_none() && self.enhancement == 0
     }
 }
 
@@ -273,6 +279,32 @@ pub(crate) fn install<S: 'static>(app: &mut rune::App<S>, place: Place) {
     });
 }
 
+/// Keep the gesture on the live plate, including before the first words.
+/// A later partial updates the words without erasing the gesture.
+#[cfg(target_os = "macos")]
+pub(crate) fn enhancement(progress: u8) {
+    let (Some(overlay), Some(place)) = (LIVE.get(), PLACE.get().copied()) else {
+        return;
+    };
+    let handle = overlay.clone();
+    overlay.update(move |plate, tx| {
+        plate.enhancement = progress;
+        tx.instant();
+        if plate.should_hide() && plate.shown {
+            handle.fade_out(FADE);
+            plate.mark_shown(false);
+        } else if progress > 0 && !plate.shown {
+            if !plate.live {
+                plate.stable.clear();
+                plate.tentative.clear();
+            }
+            place().apply(&handle);
+            handle.show();
+            plate.mark_shown(true);
+        }
+    });
+}
+
 /// Shows `message` as a one-line notice beside the HUD for
 /// [`FAILURE_VISIBLE`], replacing any live words until it leaves or a new
 /// capture starts.
@@ -309,6 +341,9 @@ fn show_for(message: &str, visible: Duration) {
 /// Hides a failure notice at once when a new capture starts; live words
 /// already on the plate stay.
 pub(crate) fn capture_started() {
+    if crate::dictation::gpt::buddy_on() {
+        super::buddy_rule::dismiss();
+    }
     dismiss_notice();
 }
 
@@ -412,9 +447,32 @@ fn no_words(partial: &Partial) -> bool {
 }
 
 /// What a phase says beside the words, and its dot.
-fn phase_lead(p: &Paint, phase: Phase, words: bool) -> Option<El> {
+fn phase_lead(p: &Paint, phase: Phase, words: bool, progress: u8) -> Option<El> {
+    if progress > 0 || phase == Phase::Enhanced {
+        let star = rune::icon(&super::icons::SPARKLES, super::controls::METRICS.icon)
+            .key("sparkle")
+            .color(p.accent())
+            .a11y_hidden();
+        let star = if phase == Phase::Enhanced {
+            star.looping(super::controls::PULSE)
+        } else {
+            star.opacity(f32::from(progress) / 100.0)
+        };
+        return Some(
+            row()
+                .key("enhanced")
+                .center_y()
+                .ml(if words { 8.0 } else { 0.0 })
+                .gap(4.0)
+                .child(star)
+                .children(
+                    (progress == 100 || phase == Phase::Enhanced)
+                        .then(|| text("GPT").key("engine").font(p.strong()).color(p.accent())),
+                ),
+        );
+    }
     let (dot, label) = match phase {
-        Phase::Hearing => return None,
+        Phase::Hearing | Phase::Enhanced => return None,
         Phase::Offline => (
             status_dot(p.warning()),
             Some(crate::desktop::i18n::tr("No connection, still recording")),
@@ -496,7 +554,7 @@ fn view(plate_state: &Plate, cx: &mut Cx<Plate>) -> El {
         return root.child(plate(&p, line));
     }
     let words = !plate_state.stable.trim().is_empty() || !plate_state.tentative.trim().is_empty();
-    let lead = phase_lead(&p, plate_state.phase, words);
+    let lead = phase_lead(&p, plate_state.phase, words, plate_state.enhancement);
     if !words && lead.is_none() {
         return root;
     }
@@ -816,6 +874,13 @@ mod tests {
             ("finishing", LONG, "", Phase::Finishing),
             ("finishing-empty", "", "", Phase::Finishing),
             ("polishing", LONG, "", Phase::Polishing),
+            (
+                "enhanced",
+                "这个问题已经修好了，麻烦你再看一眼。",
+                "",
+                Phase::Enhanced,
+            ),
+            ("enhanced-empty", "", "", Phase::Enhanced),
         ] {
             for dark in [false, true] {
                 let mut rt = runtime_in(stable, tentative, phase, dark);

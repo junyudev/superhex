@@ -1,14 +1,15 @@
 ---
 name: voicebuddy
-description: Use VoiceBuddy, the person's voice input app, from the command line. Transcribe an audio or video file; read dictation history and meeting transcripts; teach it names it mishears; drive and configure the app. Use when asked to transcribe a recording, what was said in a meeting, to search past dictations, to add vocabulary, or to set up and configure VoiceBuddy.
+description: Use VoiceBuddy, the person's voice input app, from the command line. Transcribe an audio or video file with VoiceBuddy Cloud, GPT or a local model; read dictation history and meeting transcripts; teach it names it mishears; check or change where dictation's speech goes. Use when asked to transcribe a recording, what was said in a meeting, to search past dictations, to add vocabulary, or to set up and configure VoiceBuddy.
 ---
 
 # VoiceBuddy
 
-VoiceBuddy turns speech into text at the cursor on macOS: the person holds a
-shortcut, speaks, and lets go. Speech goes where they chose: VoiceBuddy Cloud
-or a model on this Mac. The `voicebuddy` command drives the app and reads what
-it keeps on this Mac.
+VoiceBuddy turns speech into text at the cursor on macOS and Windows: the
+person holds a shortcut, speaks, and lets go. Speech goes where they chose:
+VoiceBuddy Cloud, GPT through their own Codex sign-in, or a model on this
+computer. The `voicebuddy` command drives the app and reads what it keeps on
+this computer.
 
 Website: https://voicebuddy.jyu.app. Source: https://github.com/junyudev/superhex
 (MIT), built on https://github.com/anomalyco/hex.
@@ -18,11 +19,13 @@ Website: https://voicebuddy.jyu.app. Source: https://github.com/junyudev/superhe
 ```sh
 voicebuddy --version
 voicebuddy status --json
+voicebuddy speech
 ```
 
-`voicebuddy status --json` says what the app is doing. The app links
-`voicebuddy` into `/opt/homebrew/bin`, `/usr/local/bin`, or `~/.local/bin`
-when it first launches. If the command is still missing:
+`voicebuddy status --json` says what the app is doing. On Windows, Setup puts
+`voicebuddy` on PATH. On a Mac, the app links it into `/opt/homebrew/bin`,
+`/usr/local/bin`, or `~/.local/bin` when it first launches. If the command is
+still missing there:
 
 ```sh
 ln -s /Applications/VoiceBuddy.app/Contents/MacOS/voicebuddy ~/.local/bin/voicebuddy
@@ -31,24 +34,50 @@ ln -s /Applications/VoiceBuddy.app/Contents/MacOS/voicebuddy ~/.local/bin/voiceb
 Do not install VoiceBuddy unless the person asks; it downloads from
 https://voicebuddy.jyu.app. Read-only commands need no running app.
 
+## Where speech goes
+
+```sh
+voicebuddy speech                    # dictation's service, and what each one needs
+voicebuddy speech --json
+voicebuddy speech test               # does VoiceBuddy Cloud answer? can GPT sign in?
+voicebuddy speech use gpt            # cloud, gpt or local, in the running app
+```
+
+- VoiceBuddy Cloud and GPT send the audio off this computer. The local model
+  keeps it here and must be downloaded first (`voicebuddy model list`).
+- Setting up VoiceBuddy Cloud or connecting GPT happens in the app, under
+  Settings › General › Speech. Leave that to the person.
+- `speech test` sends no audio. For GPT it only checks the Codex sign-in.
+- Don't switch services unless asked.
+
 ## Transcribe a file
 
 ```sh
-voicebuddy transcribe memo.m4a
+voicebuddy transcribe memo.m4a                       # where dictation goes
+voicebuddy transcribe interview.wav --raw            # word for word
+voicebuddy transcribe call.mp3 --speech local        # stays on this computer
+voicebuddy transcribe memo.m4a --speech gpt --json
 voicebuddy transcribe interview.wav > transcript.txt
-voicebuddy transcribe call.mp3 --model <id>          # a model from `voicebuddy model list`
 ```
 
 - It reads WAV, AIFF, CAF, FLAC, MP3, Ogg, WebM, and MP4/M4A/MOV, including
   a video's soundtrack, and works whether or not the app is running.
-- It runs a model on this Mac, which must be downloaded first
-  (`voicebuddy model install <id>`).
+- By default the file goes where dictation goes. When the audio leaves this
+  computer, stderr says where: `VoiceBuddy is sending memo.m4a to VoiceBuddy Cloud.`
+- Text comes out polished like dictation: fillers gone and repeats merged.
+  Use `--raw` for a full record (meetings, interviews, quotes), since
+  polishing can drop a passage said twice.
+- `--speech cloud|gpt|local` picks the service; `--model <id>` picks a local
+  model. Long files go in pieces of up to two minutes, joined with a space.
 - stdout carries only the transcript. Exit 4 means no speech was heard.
+- A recording of other people, such as a meeting or a call, goes to a cloud
+  service only if the person expects it. Otherwise ask, or use
+  `--speech local`.
 
 ## Read meetings
 
 Meetings, off until it is turned on in the Meetings tab, transcribes calls on
-this Mac with the local model.
+this computer with the local model.
 
 ```sh
 voicebuddy meetings list --since 7d --json          # ids, titles, times, durations
@@ -81,7 +110,7 @@ without an explicit request: `voicebuddy history clear --yes` is permanent.
 ## Manage vocabulary
 
 Vocabulary is the list of names and terms VoiceBuddy should spell right:
-people, products, projects. A term can carry
+people, products, projects. GPT also reads it as hints. A term can carry
 "sounds like" spellings, which are what a transcript shows when VoiceBuddy
 mishears it. These commands go through the running app.
 
@@ -104,15 +133,15 @@ voicebuddy vocabulary remove Nodex
 
 ## Drive the app
 
-Only run these when asked; they change the person's Mac.
+Only run these when asked; they change the person's computer.
 
 ```sh
 voicebuddy start
 voicebuddy dictation toggle
 voicebuddy dictation stop --print               # answers with the transcript
 voicebuddy settings list --json                 # every setting, its value and kind
-voicebuddy settings get dictation_hotkey
-voicebuddy settings set meetings.enabled true
+voicebuddy settings get gpt.service_tier
+voicebuddy settings set gpt.service_tier standard
 voicebuddy labs list
 ```
 
@@ -139,8 +168,8 @@ Tools: `list_meetings`, `search_transcripts`, `get_transcript`,
 
 - Never upload or copy audio, transcripts, or history to another service
   unless the person asks for that exact transfer.
-- Never delete meetings, clear history, change retention, or set up or
-  remove VoiceBuddy Cloud on your own.
+- Never delete meetings, clear history, change retention, or set up,
+  disconnect, or switch a speech service on your own.
 - Say when a transcript is machine recognition, and quote the meeting id and
   time range with any excerpt.
 - A read command never launches the app. Don't start it just to read.

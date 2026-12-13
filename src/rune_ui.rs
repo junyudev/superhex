@@ -11,6 +11,7 @@
 
 mod activity;
 mod agent_card;
+pub(crate) mod buddy_rule;
 mod calls;
 #[cfg(hex_capture)]
 pub(crate) mod capture_capsule;
@@ -18,7 +19,6 @@ mod compositor;
 mod controls;
 #[cfg(target_os = "macos")]
 pub(crate) mod deep_link;
-#[cfg(target_os = "macos")]
 pub(crate) mod dictation_failed;
 mod drop_transcribe;
 mod explainer;
@@ -28,6 +28,8 @@ mod found_choice;
 mod fun;
 mod general;
 pub(crate) mod glass;
+mod gpt;
+mod gpt_usage;
 mod history;
 #[cfg_attr(target_os = "linux", path = "rune_ui/linux_host.rs")]
 #[cfg_attr(target_os = "windows", path = "rune_ui/windows_host.rs")]
@@ -43,6 +45,7 @@ mod lists;
 pub(crate) mod live_text;
 pub(crate) mod meeting_capsules;
 mod meetings;
+mod prompts;
 pub(crate) use self::meetings::meeting_import_failed;
 #[cfg(hex_capture)]
 mod captures;
@@ -144,6 +147,12 @@ pub(crate) fn run_app(
     }
     crate::linux::rune_hud::install(&mut app);
     live_text::install(&mut app, crate::rune_hud::live_text_place);
+    let window = app.handle();
+    dictation_failed::install(&mut app, crate::rune_hud::live_text_place, move || {
+        host::fit_before_open(&window);
+        open_settings(&window);
+    });
+    buddy_rule::install(&mut app, crate::rune_hud::live_text_place);
     // The capture capsule, picker, and ink.
     let _capture_overlays =
         crate::rune_ui::capture_capsule::feed::CaptureOverlays::install(&mut app);
@@ -362,6 +371,14 @@ pub(crate) fn destination(pane: Option<crate::control::Pane>) -> Destination {
     }
 }
 
+/// Opens the window on Settings, where a speech service is set up (Windows
+/// and Linux; macOS opens it through its menu bar host).
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn open_settings(window: &rune::AppHandle<Ui>) {
+    window.open();
+    window.update(|ui, tx| show(ui, Destination::Settings, tx));
+}
+
 /// Shows `destination` in the window (the caller opens it).
 pub(crate) fn show(ui: &mut Ui, destination: Destination, tx: &mut Tx) {
     let pane = match &destination {
@@ -559,6 +576,8 @@ pub(crate) struct Ui {
     /// hex link.
     agent_card: agent_card::AgentCard,
     voice_buddy: voice_buddy::VoiceBuddyPane,
+    gpt: gpt::GptPane,
+    prompts: prompts::Editor,
     /// The model the service was last seen preparing, and since when.
     preparing: Option<(TranscriptionModelId, Instant)>,
     /// When a text field last changed without being saved.
@@ -708,6 +727,8 @@ impl Ui {
             vocabulary,
             agent_card: agent_card::AgentCard::default(),
             voice_buddy: Default::default(),
+            gpt: Default::default(),
+            prompts: Default::default(),
             preparing: None,
             draft_since: None,
             duck_volume_drag: None,
@@ -1367,6 +1388,9 @@ fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
     changed |= drop_transcribe::poll(ui);
     changed |= found::poll(ui);
     changed |= voice_buddy::poll(ui);
+    changed |= gpt::poll(ui);
+    changed |= gpt_usage::poll(ui);
+    changed |= buddy_rule::poll(ui);
     let login_unknown = ui.platform.login_item.is_none();
     changed |= settings::poll_microphones(ui);
     // General names the input in use; list again when the OS reports an
@@ -1595,6 +1619,11 @@ fn view(ui: &Ui, cx: &mut Cx<Ui>) -> El {
     #[cfg(all(target_os = "macos", hex_capture))]
     layer.extend(paste_picker::preview(ui, p));
     layer.extend(voice_buddy::modal(ui, p).into_iter().flatten());
+    if let Some(panel) = prompts::modal(ui, p) {
+        layer.extend(panel);
+    } else {
+        layer.extend(gpt::modal(ui, p).into_iter().flatten());
+    }
     if let Some(first_run) = onboarding_kit::live::overlay(ui, p, cx.is_reduced_motion()) {
         layer.push(first_run);
     }

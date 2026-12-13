@@ -1,7 +1,6 @@
 //! The only durable VoiceBuddy Cloud state. Reading another app is always explicit.
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::Read;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -80,8 +79,13 @@ impl Store {
         if fs::symlink_metadata(parent).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
             return Err("The configuration folder must not be a symbolic link".into());
         }
-        fs::set_permissions(parent, fs::Permissions::from_mode(0o700))
-            .map_err(|_| "Could not make the configuration folder private")?;
+        // Windows: the profile's ACL keeps the data folder private.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(parent, fs::Permissions::from_mode(0o700))
+                .map_err(|_| "Could not make the configuration folder private")?;
+        }
         let mut value: serde_json::Value = serde_json::from_slice(&config.to_json())
             .map_err(|_| "Could not encode the configuration")?;
         value
@@ -136,10 +140,7 @@ impl Store {
 /// Refuse a symlink as the file itself, and devices/FIFOs, before reading.
 /// Folders on the way may be links: macOS's own `/tmp` and `/var` are. The extra byte bounds a file that grows after its metadata read.
 pub(super) fn read_config(path: &Path) -> Result<(Config, bool), String> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
+    let file = crate::durable::open_unlinked(path)
         .map_err(|_| "Could not open a regular configuration file")?;
     let metadata = file
         .metadata()
@@ -171,10 +172,11 @@ pub(super) fn found_in(home: &Path) -> Vec<FoundConfig> {
     vec![FoundConfig { path, host }]
 }
 
-#[cfg(test)]
+// Owner-only modes and symlinks are Unix's; the store's logic is the same everywhere.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
     fn directory() -> PathBuf {
         let path = std::env::temp_dir()
             .canonicalize()

@@ -81,6 +81,7 @@ extension DictationController {
     /// `fallbacksLeft` bounds how often Automatic moves on to another language after one
     /// whose model won't install here; each move sets a language aside, so it can't loop.
     func prepareModel(fallbacksLeft: Int = 2, candidate preset: (any LocalTranscribing)? = nil) {
+        if usesRemote { return prepareRemote() }
         preparedEngineSettings = engineSettings()
         modelPrepGeneration &+= 1
         let prepGen = modelPrepGeneration
@@ -336,6 +337,8 @@ extension DictationController {
         resumeInterruptedWarmSessionIfPossible()
         automaticallyWarmIfNeeded()
         multilingualDownload.appBecameActive()
+        reconcileBackend()
+        guard !usesRemote else { return }
         keepOnlyThePickedSpeechModel()
         followEngineSettings()
         guard preparationFailedInBackground else { return }

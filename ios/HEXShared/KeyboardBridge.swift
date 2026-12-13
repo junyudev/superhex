@@ -540,6 +540,7 @@ struct KeyboardBridge {
         static let successfulDictationCount = "successful_dictation_count"
     }
 
+    var buddy: BuddySettings { BuddySettings(defaults) }
     private let defaults: UserDefaults?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
