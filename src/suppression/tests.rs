@@ -2463,7 +2463,7 @@ fn stale_key_recovery_never_polls_holds_or_pending_gestures() {
     }
     // A lock with accurate tracking has nothing to repair.
     let mut hotkey = test_hotkey(false, now);
-    hotkey.state = State::Locked;
+    hotkey.state = State::Locked(Lock::Plain);
     hotkey.recover_stale_keys_with(
         || panic!("clock must not be polled"),
         || panic!("flags must not be polled"),

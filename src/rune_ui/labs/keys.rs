@@ -40,6 +40,7 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::SpokenSymbols => "lab-spoken-symbols",
         Feature::PickerSortFilter => "lab-picker-sort-filter",
         Feature::SidedChords => "lab-sided-modifier-chords",
+        Feature::EnhancedDictation => "lab-enhanced-dictation",
         Feature::TapOrHold => "lab-tap-or-hold",
         Feature::DoubleTapModifiers => "lab-double-tap-modifiers",
         Feature::BenchmarkDetails => "lab-benchmark-details",

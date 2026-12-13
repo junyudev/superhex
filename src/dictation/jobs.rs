@@ -2,7 +2,7 @@
 use crate::dictation::backend::{DictationBackend, FailedAction, FailureReason};
 use crate::dictation::voice_buddy::{self as remote, Pending, RetryClip};
 use crate::parakeet::*;
-use crate::transcription::engine::{PendingTranscript, Transcribed};
+use crate::transcription::engine::{PendingTranscript, Source, Transcribed};
 
 struct Submission {
     samples: Vec<f32>,
@@ -18,6 +18,7 @@ struct Submission {
     /// A new capture's submission takes the app it started in (Labs › Return
     /// to app); recovery work never does.
     from_capture: bool,
+    enhanced: bool,
     stop_phrase: Option<String>,
     released_at: Option<Instant>,
     pause_chunks: Option<crate::transcription::engine::PauseChunks>,
@@ -32,6 +33,12 @@ pub(super) enum Transcript {
         pending: Option<Pending>,
         clip: RetryClip,
     },
+    /// GPT hears the whole clip; its live line travels with the job.
+    Gpt {
+        clip: RetryClip,
+        publisher: crate::dictation::live_text::Publisher,
+        buddy: bool,
+    },
     Heard(String),
     Unavailable(RetryClip),
 }
@@ -44,7 +51,11 @@ impl Transcript {
                 unconfigured,
             } => pending.wait().map_err(|error| {
                 if unconfigured {
-                    return remote::failure_message(FailureReason::NotSetUp).into();
+                    return remote::failure_message(
+                        DictationBackend::Local,
+                        FailureReason::NotSetUp,
+                    )
+                    .into();
                 }
                 error
             }),
@@ -58,7 +69,7 @@ impl Transcript {
                 source: crate::transcription::engine::Source::VoiceBuddy,
                 finish_ms: 0,
             }),
-            Self::Remote { pending, clip } => {
+            Self::Remote { pending, mut clip } => {
                 let Some(pending) = pending else {
                     return Err(failed_clip(clip, FailureReason::NotSetUp, String::new()));
                 };
@@ -74,30 +85,94 @@ impl Transcript {
                     return Err("dictation was cancelled".into());
                 }
                 result.map_err(|failed| {
-                    failed_clip(clip, remote::failure_reason(&failed.failure), failed.heard)
+                    clip.gpt_tried = failed.gpt_tried;
+                    let reason = remote::failure_reason(&failed.failed.failure);
+                    failed_clip(clip, reason, failed.failed.heard)
                 })
+            }
+            Self::Gpt {
+                clip,
+                publisher,
+                buddy,
+            } => {
+                let started = Instant::now();
+                let result = crate::dictation::gpt::transcribe(
+                    &clip.samples,
+                    buddy,
+                    || control.is_cancelled(),
+                    |text| show_polishing(&publisher, text, clip.enhanced),
+                );
+                drop(publisher);
+                if control.is_cancelled() {
+                    return Err("dictation was cancelled".into());
+                }
+                result
+                    .map(finish_gpt)
+                    .map(|(source, text)| Transcribed {
+                        model: None,
+                        language: None,
+                        text,
+                        source,
+                        finish_ms: started.elapsed().as_millis() as u64,
+                    })
+                    .map_err(|failed| failed_clip(clip, failed.reason, failed.heard))
             }
         }
     }
 }
 
+fn finish_gpt(answer: crate::dictation::gpt::buddy::Answer) -> (Source, String) {
+    use crate::dictation::gpt::buddy::Answer;
+    match answer {
+        Answer::Dictation(text) => return (Source::Gpt, text),
+        Answer::Edit(text) => return (Source::BuddyEdit, text),
+        Answer::Review(change) => crate::rune_ui::buddy_rule::show(change),
+        Answer::Notice(message) => crate::rune_ui::live_text::show_notice(
+            crate::desktop::i18n::tr(message).to_owned(),
+            std::time::Duration::from_secs(5),
+        ),
+    }
+    (Source::Gpt, String::new())
+}
+
 fn failed_clip(mut clip: RetryClip, reason: FailureReason, heard: String) -> String {
-    let heard = if heard.is_empty() {
+    let heard = if heard.is_empty() || (clip.enhanced && !clip.fallback_heard.is_empty()) {
         std::mem::take(&mut clip.fallback_heard)
     } else {
         heard
     };
     clip.fallback_heard = String::new();
+    let message = remote::failure_message(clip.backend, reason);
     if clip.target.inserts() {
         remote::hold(clip, reason, heard);
     }
-    remote::failure_message(reason).into()
+    message.into()
+}
+
+/// GPT's words as they stream, on the line the job carries.
+fn show_polishing(publisher: &crate::dictation::live_text::Publisher, text: &str, enhanced: bool) {
+    use crate::dictation::live_text::{Line, Phase};
+    publisher.show_line(Line {
+        partial: crate::transcription::engine::Partial {
+            stable: text.to_owned(),
+            tentative: String::new(),
+        },
+        phase: if enhanced {
+            Phase::Enhanced
+        } else {
+            Phase::Polishing
+        },
+    });
+}
+
+/// A cloud the person chose can't run, and dictation fell back to local.
+fn cloud_unavailable() -> bool {
+    remote::chosen_backend() != DictationBackend::Local
+        && remote::current_backend() == DictationBackend::Local
 }
 
 fn needs_setup(engine: Option<&TranscriptionEngine>) -> bool {
-    if remote::chosen_backend() != DictationBackend::VoiceBuddy
-        || remote::current_backend() != DictationBackend::Local
-    {
+    if !cloud_unavailable() {
         return false;
     }
     let selection = crate::app_settings::transcription_selection().1;
@@ -137,11 +212,16 @@ impl DictationWorker {
         stop_phrase: Option<String>,
         released_at: Option<Instant>,
     ) -> Result<DictationJobId, &'static str> {
+        let enhanced = clip.enhanced;
         let captured_backend = clip.capture_backend();
         let stream = clip.take_stream();
         let pause_chunks = clip.take_pause_chunks();
         let remote_stream = clip.take_voice_buddy();
-        let backend = if let Some(backend) = captured_backend {
+        // The live session only supplied captions. Keep its publisher and
+        // send the complete, boundary-correct clip to GPT exactly once.
+        let backend = if enhanced {
+            DictationBackend::Gpt
+        } else if let Some(backend) = captured_backend {
             backend
         } else if remote_stream.is_some() {
             DictationBackend::VoiceBuddy
@@ -165,6 +245,7 @@ impl DictationWorker {
             heard: None,
             fallback_heard: String::new(),
             from_capture: true,
+            enhanced,
             stop_phrase,
             released_at,
             pause_chunks,
@@ -184,6 +265,7 @@ impl DictationWorker {
             heard,
             fallback_heard,
             from_capture,
+            enhanced,
             stop_phrase,
             released_at,
             pause_chunks,
@@ -204,7 +286,7 @@ impl DictationWorker {
         };
         let control = Arc::new(JobControl {
             print: Mutex::new(print),
-            remote_job: backend == DictationBackend::VoiceBuddy,
+            remote_job: backend != DictationBackend::Local,
             ..JobControl::default()
         });
         let submitted_at = Instant::now();
@@ -235,20 +317,43 @@ impl DictationWorker {
             }
             Transcript::Remote {
                 pending,
+                clip: RetryClip::new(samples, audio_ms, target, fallback_heard, backend),
+            }
+        } else if backend == DictationBackend::Gpt {
+            // VoiceBuddy Cloud's live words stay up while GPT writes, and are
+            // the words heard if GPT can't finish.
+            let (heard, publisher) = remote_stream.map_or_else(
+                || (String::new(), crate::dictation::live_text::Publisher::new()),
+                remote::Capture::into_preview,
+            );
+            show_polishing(&publisher, &heard, enhanced);
+            let fallback_heard = if fallback_heard.is_empty() {
+                heard
+            } else {
+                fallback_heard
+            };
+            Transcript::Gpt {
+                buddy: enhanced
+                    || from_capture
+                        && matches!(
+                            target,
+                            TranscriptionTarget::Paste | TranscriptionTarget::Print
+                        ),
                 clip: RetryClip {
-                    samples: samples.into(),
-                    audio_ms,
-                    target,
-                    fallback_heard,
+                    enhanced,
+                    ..RetryClip::new(samples, audio_ms, target, fallback_heard, backend)
                 },
+                publisher,
             }
         } else if needs_setup(self.engine.as_deref()) {
-            Transcript::Unavailable(RetryClip {
-                samples: samples.into(),
+            let chosen = remote::chosen_backend();
+            Transcript::Unavailable(RetryClip::new(
+                samples,
                 audio_ms,
                 target,
                 fallback_heard,
-            })
+                chosen,
+            ))
         } else {
             let engine = self
                 .engine
@@ -288,8 +393,7 @@ impl DictationWorker {
                 .map_err(|_| "dictation worker is unavailable")?;
             Transcript::Local {
                 pending,
-                unconfigured: remote::chosen_backend() == DictationBackend::VoiceBuddy
-                    && remote::current_backend() == DictationBackend::Local,
+                unconfigured: cloud_unavailable(),
             }
         };
         let recording = match copied {
@@ -363,7 +467,6 @@ impl DictationWorker {
             .is_ok();
         let retry = remote::take_retry(ready)?;
         let context = context();
-        let local = retry.action == FailedAction::RetryLocal;
         let heard = (retry.action == FailedAction::PasteHeard).then_some(retry.heard);
         let clip = retry.clip;
         let target = if heard.is_some() && clip.target.is_rescued_copy_only() {
@@ -378,10 +481,10 @@ impl DictationWorker {
         } else {
             clip.samples.to_vec()
         };
-        let backend = if local {
-            DictationBackend::Local
-        } else {
-            DictationBackend::VoiceBuddy
+        let backend = match retry.action {
+            FailedAction::RetryLocal => DictationBackend::Local,
+            FailedAction::RetryGpt => DictationBackend::Gpt,
+            _ => clip.backend,
         };
         let job_id = self
             .submit_samples(Submission {
@@ -396,6 +499,7 @@ impl DictationWorker {
                 heard,
                 fallback_heard: clip.fallback_heard,
                 from_capture: false,
+                enhanced: clip.enhanced && retry.action == FailedAction::Retry,
                 stop_phrase: None,
                 released_at: None,
                 pause_chunks: None,
@@ -424,6 +528,9 @@ mod tests {
                 audio_ms: 10,
                 target,
                 fallback_heard: String::new(),
+                backend: DictationBackend::VoiceBuddy,
+                gpt_tried: false,
+                enhanced: false,
             };
             let error = failed_clip(clip, FailureReason::TimedOut, "private heard words".into());
             assert!(!error.contains("private heard words"));
@@ -482,6 +589,9 @@ mod tests {
                         audio_ms: 0,
                         target: TranscriptionTarget::RawPaste,
                         fallback_heard: String::new(),
+                        backend: DictationBackend::VoiceBuddy,
+                        gpt_tried: false,
+                        enhanced: false,
                     },
                 },
                 _busy: None,
@@ -536,11 +646,10 @@ mod tests {
         assert_eq!(pasted, ["older final", "newer final"]);
         assert!(live_text::current().is_none());
     }
-    #[test]
-    fn a_streamed_service_clip_submits_without_a_local_engine_and_reaches_output() {
+    fn test_worker() -> (DictationWorker, Receiver<InferenceJob>) {
         let (jobs, receiver) = mpsc::sync_channel(2);
         let (event_sender, events) = mpsc::channel();
-        let mut worker = DictationWorker {
+        let worker = DictationWorker {
             engine: None,
             inference_jobs: Some(jobs),
             output_jobs: Some(mpsc::sync_channel(2).0),
@@ -551,6 +660,64 @@ mod tests {
             processor_workers: Vec::new(),
             output_worker: None,
         };
+        (worker, receiver)
+    }
+
+    #[test]
+    fn enhanced_clip_keeps_cloud_words_for_recovery_and_retries_with_buddy() {
+        remote::clear_failed();
+        let (worker, receiver) = test_worker();
+        let session = voice_buddy::Session::scripted(
+            vec![voice_buddy::Update {
+                text: "live preview".into(),
+                polishing: false,
+            }],
+            Ok("must not paste".into()),
+        );
+        let mut capture = remote::Capture::new(
+            session,
+            remote::tests::configuration(),
+            voice_buddy::Options::default(),
+        );
+        capture.report();
+        let audio = vec![0.2; 6400];
+        let mut recording =
+            DictationClip::for_test(audio.clone()).with_voice_buddy_for_test(capture);
+        recording.enhanced = true;
+        worker
+            .transcribe(
+                recording,
+                TranscriptionTarget::Paste,
+                ContextSnapshot::default(),
+                None,
+            )
+            .unwrap();
+        let job = receiver.try_recv().unwrap();
+        job.ticket.disarm();
+        let Transcript::Gpt {
+            clip, buddy: true, ..
+        } = job.transcript
+        else {
+            panic!("the explicit gesture must send only one GPT job")
+        };
+        assert_eq!(&*clip.samples, &audio);
+        assert!(receiver.try_recv().is_err());
+        failed_clip(clip, FailureReason::TimedOut, "partial rewrite".into());
+        assert_eq!(remote::failed()[0].heard, "live preview");
+        assert!(remote::retry_newest());
+        worker.retry_failed(ContextSnapshot::default).unwrap();
+        let retry = receiver.try_recv().unwrap();
+        retry.ticket.disarm();
+        assert!(matches!(
+            retry.transcript,
+            Transcript::Gpt { buddy: true, .. }
+        ));
+        assert!(remote::failed().is_empty());
+    }
+
+    #[test]
+    fn a_streamed_service_clip_submits_without_a_local_engine_and_reaches_output() {
+        let (mut worker, receiver) = test_worker();
         let session = voice_buddy::Session::scripted(Vec::new(), Ok("final heard text".into()));
         let capture = remote::Capture::new(
             session,
@@ -618,6 +785,9 @@ mod tests {
             audio_ms: 20,
             target: TranscriptionTarget::Paste,
             fallback_heard: String::new(),
+            backend: DictationBackend::VoiceBuddy,
+            gpt_tried: false,
+            enhanced: false,
         };
         failed_clip(clip, remote::failure_reason(&failed.failure), failed.heard);
         let held = remote::failed();
@@ -658,6 +828,9 @@ mod tests {
             audio_ms: 20,
             target: TranscriptionTarget::Paste,
             fallback_heard: "previously heard".into(),
+            backend: DictationBackend::VoiceBuddy,
+            gpt_tried: false,
+            enhanced: false,
         };
         failed_clip(clip, FailureReason::NotSetUp, String::new());
         assert_eq!(remote::failed()[0].heard, "previously heard");
@@ -671,11 +844,14 @@ mod tests {
             audio_ms: 20,
             target: TranscriptionTarget::Paste,
             fallback_heard: String::new(),
+            backend: DictationBackend::VoiceBuddy,
+            gpt_tried: false,
+            enhanced: false,
         };
         let result = Transcript::Unavailable(clip).wait(&JobControl::default());
         assert_eq!(
             result.unwrap_err(),
-            remote::failure_message(FailureReason::NotSetUp)
+            remote::failure_message(DictationBackend::VoiceBuddy, FailureReason::NotSetUp)
         );
         assert_eq!(remote::failed()[0].reason, FailureReason::NotSetUp);
         remote::clear_failed();

@@ -34,6 +34,9 @@ pub(crate) enum Phase {
     Finishing,
     /// The service is polishing the final text.
     Polishing,
+    /// GPT is finishing this one Cloud recording.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Enhanced,
 }
 
 /// What a HUD shows: the words and where they are in their journey.
@@ -181,7 +184,10 @@ impl Publisher {
     pub(crate) fn show_line(&self, line: Line) {
         let watchers = {
             let mut board = board();
-            let finishing = matches!(line.phase, Phase::Finishing | Phase::Polishing);
+            let finishing = matches!(
+                line.phase,
+                Phase::Finishing | Phase::Polishing | Phase::Enhanced
+            );
             let recording = board
                 .line
                 .as_ref()

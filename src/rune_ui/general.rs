@@ -36,6 +36,8 @@ pub(in crate::rune_ui) mod my_languages;
 mod page;
 mod shortcuts;
 
+#[cfg(target_os = "macos")]
+pub(super) mod enhanced;
 /// Labs › More dictation shortcuts (macOS): General's extra shortcut rows.
 #[cfg(target_os = "macos")]
 mod extra_shortcuts;
@@ -60,6 +62,8 @@ pub(super) fn basics(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Option<El> {
             None,
         ));
         rows.push(super::shortcut_mode::row(ui, p).into());
+        #[cfg(target_os = "macos")]
+        rows.extend(enhanced::rows(ui, p, layer));
         // Toggle has a cancel shortcut; the other modes have one only while
         // Labs › Cancel in any mode is on.
         if ui.settings.shortcut_mode == crate::dictation::ShortcutMode::Toggle
@@ -129,6 +133,9 @@ pub(super) fn basics(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Option<El> {
     }
     if super::voice_buddy::chosen(ui) {
         rows.push(super::voice_buddy::status_row(ui, p));
+        rows.extend(super::gpt::fallback_row(ui, p));
+    } else if super::gpt::chosen(ui) {
+        rows.push(super::gpt::status_row(ui, p));
     } else {
         rows.push(language_row(ui, p, layer).into());
         rows.extend(chinese::rows(ui, p, layer));
@@ -1045,6 +1052,24 @@ pub(super) fn application(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<CardRow
                 &sounds,
                 &rune_theme_opencode::icons::CHEVRON_RIGHT,
                 super::sound_sets::open,
+            ),
+        )
+        .into(),
+    );
+    rows.push(
+        icon_row(
+            p,
+            "prompts",
+            &SPARKLES,
+            tr("Prompts"),
+            None,
+            value_button(
+                p,
+                "prompts-control",
+                tr("Prompts"),
+                tr("Edit"),
+                &rune_theme_opencode::icons::CHEVRON_RIGHT,
+                super::prompts::open,
             ),
         )
         .into(),

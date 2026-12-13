@@ -88,6 +88,7 @@ impl Feature {
             Self::SidedChords => {
                 "Tell left and right Option, Command, Shift, and Control apart, so Right Command + Right Option doesn't trigger from the left keys"
             }
+            Self::EnhancedDictation => self.summary(),
             Self::TapOrHold => {
                 "In Toggle mode, hold the shortcut to dictate until you let go. A short tap still starts and stops."
             }

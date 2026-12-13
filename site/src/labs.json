@@ -317,6 +317,17 @@
       "title": "Left and right keys"
     },
     {
+      "added": "2026-12-15",
+      "group": "shortcuts",
+      "groupTitle": "Shortcuts",
+      "id": "enhanced-dictation",
+      "oses": [
+        "macos"
+      ],
+      "summary": "Use GPT for one VoiceBuddy Cloud recording. Choose a gesture or a separate shortcut in General.",
+      "title": "Enhanced dictation"
+    },
+    {
       "added": "2026-10-31",
       "group": "shortcuts",
       "groupTitle": "Shortcuts",

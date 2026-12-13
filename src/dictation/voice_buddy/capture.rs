@@ -7,12 +7,22 @@ use voice_buddy::{Canceller, Config, Failed, Options, Session, Update};
 use super::super::live_text::{Line, Phase, Publisher};
 use crate::transcription::engine::{Partial, Source, Transcribed};
 
+/// VoiceBuddy Cloud couldn't finish a dictation, and GPT, if it stood in,
+/// couldn't either.
+#[derive(Debug)]
+pub(crate) struct WaitFailed {
+    pub failed: Failed,
+    pub gpt_tried: bool,
+}
+
 pub(crate) struct Capture {
     session: Session,
     config: Arc<Config>,
     options: Options,
     fed: usize,
     offline: bool,
+    /// Only shows a GPT recording's words: a failure just stops them.
+    preview: bool,
     display: Display,
 }
 
@@ -67,8 +77,19 @@ impl Capture {
             options,
             fed: 0,
             offline: false,
+            preview: false,
             display,
         }
+    }
+    /// For a GPT recording, whose text the service never writes.
+    pub(crate) fn previewing(mut self) -> Self {
+        self.preview = true;
+        self
+    }
+    /// The GPT recording ended: the service stops, and the words it heard stay
+    /// on their plate for the GPT job to replace.
+    pub(crate) fn into_preview(self) -> (String, Publisher) {
+        (self.display.heard, self.display.publisher)
     }
     pub(crate) fn fed(&self) -> usize {
         self.fed
@@ -81,7 +102,7 @@ impl Capture {
         let update = self.session.take_update();
         if let Some(update) = &update {
             self.display.heard.clone_from(&update.text);
-            self.display.show(if self.offline {
+            self.display.show(if self.offline && !self.preview {
                 Phase::Offline
             } else {
                 Phase::Hearing
@@ -92,7 +113,9 @@ impl Capture {
         {
             super::reject(&self.config, &failure);
             self.offline = true;
-            self.display.show(Phase::Offline);
+            if !self.preview {
+                self.display.show(Phase::Offline);
+            }
         }
         // The service can revise any word. Stop phrase must see it twice.
         update.map(|update| crate::transcription::engine::Partial {
@@ -159,12 +182,40 @@ impl Pending {
     pub(crate) fn canceller(&self) -> Canceller {
         self.cancel.clone()
     }
+    /// Waits for the final text. When GPT stands in (`gpt.fallback`), a
+    /// failure goes to it at once instead of to the service's own retry: a
+    /// second service fixes what a second try often can't.
     pub(crate) fn wait(
+        self,
+        samples: &[f32],
+        cancel: &Canceller,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<Transcribed, WaitFailed> {
+        let stands_in = crate::dictation::gpt::stands_in();
+        self.wait_with(
+            samples,
+            cancel,
+            cancelled,
+            stands_in.then_some(
+                |samples: &[f32], cancelled: &dyn Fn() -> bool, on_text: &mut dyn FnMut(&str)| {
+                    match crate::dictation::gpt::transcribe(samples, false, cancelled, on_text) {
+                        Ok(crate::dictation::gpt::buddy::Answer::Dictation(text)) => Ok(text),
+                        _ => Err(()),
+                    }
+                },
+            ),
+        )
+    }
+
+    fn wait_with(
         mut self,
         samples: &[f32],
         cancel: &Canceller,
         cancelled: impl Fn() -> bool,
-    ) -> Result<Transcribed, Failed> {
+        stand_in: Option<
+            impl FnOnce(&[f32], &dyn Fn() -> bool, &mut dyn FnMut(&str)) -> Result<String, ()>,
+        >,
+    ) -> Result<Transcribed, WaitFailed> {
         let started = Instant::now();
         let result = match self.session.take() {
             Some(pending) => pending.wait(|update| self.display.update(update, true)),
@@ -176,29 +227,56 @@ impl Pending {
                 |update| self.display.update(update, true),
             ),
         };
-        let result = retry_once(result, cancelled, || {
-            self.display.show(Phase::Finishing);
-            voice_buddy::transcribe(
-                self.config.clone(),
-                self.options,
-                samples,
-                Some(cancel),
-                |update| {
-                    self.display.heard.clone_from(&update.text);
-                    self.display.show(Phase::Finishing);
-                },
-            )
-        });
-        if let Err(failed) = &result {
-            super::reject(&self.config, &failed.failure);
-            super::persist_rejection(&self.config, &failed.failure);
-        }
-        result.map(|text| Transcribed {
+        let result = if stand_in.is_some() {
+            result
+        } else {
+            retry_once(result, &cancelled, || {
+                self.display.show(Phase::Finishing);
+                voice_buddy::transcribe(
+                    self.config.clone(),
+                    self.options,
+                    samples,
+                    Some(cancel),
+                    |update| {
+                        self.display.heard.clone_from(&update.text);
+                        self.display.show(Phase::Finishing);
+                    },
+                )
+            })
+        };
+        let transcribed = |text, source| Transcribed {
             model: None,
             language: None,
             text,
-            source: Source::VoiceBuddy,
+            source,
             finish_ms: started.elapsed().as_millis() as u64,
+        };
+        let failed = match result {
+            Ok(text) => return Ok(transcribed(text, Source::VoiceBuddy)),
+            Err(failed) => failed,
+        };
+        super::reject(&self.config, &failed.failure);
+        super::persist_rejection(&self.config, &failed.failure);
+        let Some(stand_in) = stand_in.filter(|_| !cancelled()) else {
+            return Err(WaitFailed {
+                failed,
+                gpt_tried: false,
+            });
+        };
+        tracing::info!(
+            reason = ?super::reason(&failed.failure),
+            "VoiceBuddy Cloud failed; GPT transcribes the recording"
+        );
+        self.display.show(Phase::Finishing);
+        let display = &mut self.display;
+        stand_in(samples, &cancelled, &mut |text: &str| {
+            display.heard = text.to_owned();
+            display.show(Phase::Polishing);
+        })
+        .map(|text| transcribed(text, Source::Gpt))
+        .map_err(|()| WaitFailed {
+            failed,
+            gpt_tried: true,
         })
     }
 }
@@ -373,6 +451,62 @@ mod session_tests {
             pending.session.is_none(),
             "the job must transcribe the exact whole clip instead"
         );
+    }
+
+    #[test]
+    fn gpt_stands_in_for_a_failed_service_instead_of_its_retry() {
+        let failing = || {
+            Session::scripted(
+                Vec::new(),
+                Err(Failed {
+                    failure: voice_buddy::Failure::TimedOut,
+                    heard: "heard".into(),
+                }),
+            )
+        };
+        let pending = |session| {
+            Capture::new(
+                session,
+                super::super::tests::configuration(),
+                Options::default(),
+            )
+            .finish(&[0.1; 320])
+        };
+        let calls = std::cell::Cell::new(0);
+        let pending_ok = pending(failing());
+        let cancel = pending_ok.canceller();
+        let transcribed = pending_ok
+            .wait_with(
+                &[0.1; 320],
+                &cancel,
+                || false,
+                Some(
+                    |samples: &[f32], _: &dyn Fn() -> bool, on_text: &mut dyn FnMut(&str)| {
+                        calls.set(calls.get() + 1);
+                        assert_eq!(samples.len(), 320, "the whole clip");
+                        on_text("polished");
+                        Ok("polished".to_owned())
+                    },
+                ),
+            )
+            .unwrap();
+        assert_eq!(transcribed.text, "polished");
+        assert_eq!(transcribed.source, Source::Gpt);
+        assert_eq!(calls.get(), 1);
+
+        let pending_failed = pending(failing());
+        let cancel = pending_failed.canceller();
+        let failed = pending_failed
+            .wait_with(
+                &[0.1; 320],
+                &cancel,
+                || false,
+                Some(|_: &[f32], _: &dyn Fn() -> bool, _: &mut dyn FnMut(&str)| Err(())),
+            )
+            .unwrap_err();
+        assert!(failed.gpt_tried);
+        assert_eq!(failed.failed.failure, voice_buddy::Failure::TimedOut);
+        assert_eq!(failed.failed.heard, "heard", "the service's words survive");
     }
 
     #[test]

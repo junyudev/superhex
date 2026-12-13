@@ -2,6 +2,42 @@
 
 use super::*;
 
+/// How the main Tap shortcut asks for GPT, or a separate shortcut instead.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnhancedTrigger {
+    #[default]
+    Both,
+    DoubleTap,
+    HoldToFinish,
+    Shortcut,
+}
+
+impl EnhancedTrigger {
+    pub const ALL: [Self; 4] = [
+        Self::Both,
+        Self::DoubleTap,
+        Self::HoldToFinish,
+        Self::Shortcut,
+    ];
+}
+
+impl AppSettings {
+    pub fn enhanced_trigger(&self) -> Option<EnhancedTrigger> {
+        if !cfg!(target_os = "macos")
+            || !crate::labs::Feature::EnhancedDictation.saved_on(self)
+            || !self.gpt.connected
+            || self.dictation_backend != crate::dictation::backend::DictationBackend::VoiceBuddy
+        {
+            return None;
+        }
+        let trigger = self.labs.enhanced_trigger;
+        (trigger == EnhancedTrigger::Shortcut
+            || self.shortcut_mode == crate::dictation::ShortcutMode::Toggle)
+            .then_some(trigger)
+    }
+}
+
 /// How the Caps Lock light shows while a capture records (Labs › Caps Lock
 /// dictation, macOS).
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -100,7 +136,7 @@ impl AppearanceTheme {
     }
 }
 
-/// The `labs` switches (`crate::labs`), each off by default; older Labs features keep their own keys, and retired switches (`labs.enabled`, `labs.playground`, `labs.collapsible_meeting_sections`, `labs.meeting_platform_icons`, `labs.transcribe_files`, `labs.restore_shortcut_default`, `labs.yearly_stats`, `labs.dictate_while_annotating`, `labs.cleanup_tagger`, `labs.cleanup_tagger_v2`, `labs.screen_vocabulary`, `labs.learn_from_corrections`, `labs.live_chapters`, `labs.meeting_import`, `labs.transcript_edits`, `labs.meeting_speaker_names`, `labs.failure_notices`, `labs.confirm_long_cancels`, `labs.meeting_indicator_display`, `labs.calendar_bulk_select`, `labs.paste_last_picker`, and the earlier graduated meeting labs) are ignored.
+/// The `labs` switches (`crate::labs`), each off by default; older Labs features keep their own keys, and retired switches (`labs.enabled`, `labs.playground`, `labs.collapsible_meeting_sections`, `labs.meeting_platform_icons`, `labs.transcribe_files`, `labs.restore_shortcut_default`, `labs.yearly_stats`, `labs.dictate_while_annotating`, `labs.cleanup_tagger`, `labs.cleanup_tagger_v2`, `labs.screen_vocabulary`, `labs.learn_from_corrections`, `labs.live_chapters`, `labs.meeting_import`, `labs.transcript_edits`, `labs.meeting_speaker_names`, `labs.failure_notices`, `labs.confirm_long_cancels`, `labs.meeting_indicator_display`, `labs.calendar_bulk_select`, `labs.paste_last_picker`, `labs.buddy_rules`, and the earlier graduated meeting labs) are ignored.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub struct LabsSettings {
@@ -215,6 +251,9 @@ pub struct LabsSettings {
     pub sided_modifier_chords: bool,
     /// In Toggle mode, a press held past the hold threshold dictates until it lifts (macOS, issue 711).
     pub tap_or_hold: bool,
+    /// Ask GPT to finish a single VoiceBuddy Cloud recording.
+    pub enhanced_dictation: bool,
+    pub enhanced_trigger: EnhancedTrigger,
     /// Double-tap-only accepts a dictation shortcut without a key: one or
     /// more modifiers, such as Option, Globe, or ⌃⌥ (macOS).
     pub double_tap_modifiers: bool,
@@ -684,6 +723,8 @@ impl Default for LabsSettings {
             picker_sort_filter: false,
             sided_modifier_chords: false,
             tap_or_hold: false,
+            enhanced_dictation: false,
+            enhanced_trigger: EnhancedTrigger::default(),
             double_tap_modifiers: false,
             benchmark_details: false,
             parakeet_ultra: false,

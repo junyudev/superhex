@@ -71,7 +71,7 @@ pub(super) fn handle_hotkey_action(
             events.dictation(DictationPhase::Started, "")?;
             emit_state(events, true, device)
         }
-        HotkeyAction::Finish => {
+        HotkeyAction::Finish | HotkeyAction::FinishEnhanced => {
             // The capture's own page, or none rather than the last
             // dictation's.
             let context = context.finish(events)?;
@@ -86,6 +86,7 @@ pub(super) fn handle_hotkey_action(
                 release.capture,
                 print,
                 raw,
+                action == HotkeyAction::FinishEnhanced,
                 None,
             )
             .map(drop)
@@ -164,6 +165,7 @@ pub(super) fn finish_hotkey_dictation(
     pressed_cold: bool,
     print: Option<PrintReply>,
     raw: bool,
+    enhanced: bool,
     stop_phrase: Option<String>,
 ) -> Result<FinishResult> {
     if dictation.become_intentional(action_at)? && pressed_cold {
@@ -183,6 +185,7 @@ pub(super) fn finish_hotkey_dictation(
             dictation,
             action_at,
             POST_RELEASE_TAIL,
+            enhanced,
             worker,
             if raw {
                 TranscriptionTarget::RawPaste
@@ -200,7 +203,10 @@ pub(super) fn finish_hotkey_dictation(
             action_at,
             POST_RELEASE_TAIL,
             // Narration lands on its screenshot either way, never pasted.
-            |clip, _| worker.transcribe_printed(clip, print, raw, context.clone(), stop_phrase),
+            |mut clip, _| {
+                clip.enhanced = enhanced;
+                worker.transcribe_printed(clip, print, raw, context.clone(), stop_phrase)
+            },
             device,
             events,
             indicator,
@@ -394,6 +400,7 @@ pub(super) fn control_dictation(
             // recording's start reply joins it: a plain stop answers as a
             // plain stop does.
             let printing = print.is_some();
+            let enhanced = hotkeys.enhancement(CaptureInstant::now()) == 100;
             let active = hotkeys.take_capture();
             let raw = active.as_ref().is_some_and(|capture| capture.raw);
             let start_print = active.and_then(|capture| capture.print);
@@ -420,6 +427,7 @@ pub(super) fn control_dictation(
                 release.capture,
                 print,
                 raw,
+                enhanced,
                 None,
             )?;
             match finished {

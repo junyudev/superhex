@@ -44,6 +44,13 @@ struct OnboardingModel: Equatable {
     /// only once both are, so Ready means the Hex key works in other apps.
     @MainActor
     init(dictation: DictationController, keyboard: KeyboardSpeechPreparation) {
+        if dictation.usesRemote {
+            stage = .ready
+            downloads = false
+            keyboardDictates = true
+            language = dictation.backend.title
+            return
+        }
         let app: Stage
         if dictation.isModelReady {
             app = .ready

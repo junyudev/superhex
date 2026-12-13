@@ -12,7 +12,8 @@ queue capacity for large clips. A burst's final deadline grows by 15% of the
 clip's length (at most 60 s): live, a 28 s polished clip otherwise timed out
 before the service had read it all. Call `Canceller::cancel()` or drop a
 Session or Pending to cancel the work. Dropping a Canceller or any of its
-clones has no effect on the work.
+clones has no effect on the work. The iPhone app calls `transcribe`,
+`register` and `check` through the C interface in `crates/voice-buddy-ffi`.
 
 `register(cancel: Option<&Canceller>) -> Result<Config, Failure>` creates an
 independent installation identity. On one connection it performs a fresh

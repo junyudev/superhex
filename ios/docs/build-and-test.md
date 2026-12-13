@@ -1,8 +1,37 @@
 # Build and test
 
-Part of [Hex for iPhone](../README.md).
+Part of [VoiceBuddy for iPhone](../README.md).
 
-Prerequisites: Xcode 26+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.46.0+.
+To install on a connected iPhone, run
+`VOICEBUDDY_TEAM=<team id> scripts/install-device.sh` (`--device <udid>` picks
+one of several). It generates the project, builds Release signed for your team
+through the account signed in to Xcode, and installs with `devicectl`; the team
+stays out of the project. Apple's API can't create App Groups, so a new team
+registers `group.app.jyu.voicebuddy.mobile` once, in the developer portal
+(Identifiers → App Groups) or by opening the app target's Signing &
+Capabilities in Xcode. If the identifiers are taken, replace the bundle and
+group prefix consistently in the project, entitlements, Swift bridge and
+privacy audit before generating.
+The simulator needs no team. Generation also requires Python 3 and Rust
+(`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`). It writes the
+branded catalog and VoiceBuddy Cloud's client to `.voicebuddy/`; after changing
+`crates/voice-buddy`, run `scripts/build-voice-buddy.sh` or generate again.
+
+To run the phone port's focused checks, append these to the test command below.
+
+```sh
+-only-testing:HEXMobileTests/CloudDictationTests \
+-only-testing:HEXMobileTests/GPTDictationTests \
+-only-testing:HEXMobileTests/DictationControllerTests \
+-only-testing:HEXMobileTests/KeyboardBridgeTests \
+-only-testing:HEXMobileTests/SpeechModelInstallTests
+```
+
+On hardware, verify Cloud setup, sign-in, sign-out, a keyboard recording with Full Access,
+a warm handoff, the Action Button with the screen locked, and a proposal that
+is cancelled without inserting text. Simulators cannot establish those results.
+
+Prerequisites: Xcode 26+, [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.46.0+ and Rust.
 
 ```sh
 cd ios

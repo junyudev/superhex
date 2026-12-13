@@ -211,7 +211,7 @@ final class KeyboardViewController: UIInputViewController {
             self?.autoStartDictationIfPending()
             // Settings › Dictation › Speech model in keyboard: last, and it loads off the main thread.
             // After a memory warning it loads nothing, and says so.
-            if let self, self.isShown, self.hasFullAccess {
+            if let self, self.isShown, self.hasFullAccess, !self.bridge.buddy.usesRemote {
                 if KeyboardCohereNano.wantsTakeover() {
                     KeyboardParakeet.shared.releaseForOtherModel()
                     KeyboardCohereNano.shared.warmUp(memoryWarned: self.memoryWarned)
@@ -243,7 +243,7 @@ final class KeyboardViewController: UIInputViewController {
     private func autoStartDictationIfPending() {
         guard autoStartPending, isShown else { return }
         autoStartPending = false
-        guard wantsAutoStart(), fullKeyboard == nil, barEmojiPanel == nil, viewModel.hasFullAccess,
+        guard bridge.buddy.pending == nil, wantsAutoStart(), fullKeyboard == nil, barEmojiPanel == nil, viewModel.hasFullAccess,
               viewModel.stagePhase == .idle,
               !KeyboardFieldRouting.route(for: textDocumentProxy.keyboardType).field.isNumberPad
         else { return }
@@ -973,6 +973,7 @@ final class KeyboardViewController: UIInputViewController {
         defer { isSyncingFromBridge = false }
         let now = Date().timeIntervalSince1970
         reportFullAccess(force: false)
+        syncBuddyReview(visible: isShown && hasFullAccess, inset: barTopInset)
         let isRecordingOrStarting = localDictation.isActive
             || viewModel.stagePhase == .starting || viewModel.stagePhase == .recording || viewModel.stagePhase == .transcribing
         let shouldSyncSettings = lastSettingsSyncAt == 0 || (!isRecordingOrStarting && now - lastSettingsSyncAt >= 1.0)
@@ -1306,6 +1307,13 @@ final class KeyboardViewController: UIInputViewController {
         barEmojiPanel = nil
         surface?.isHidden = false
         applyBarInset()
+    }
+
+    /// Buddy's review stands in for the keys: the bar's emoji panel closes, and the bar or the
+    /// full keyboard hides until the review goes.
+    func coverKeysForBuddyReview(_ covered: Bool) {
+        if covered { closeBarEmojiPanel() }
+        surface?.isHidden = covered
     }
 
     // MARK: - In-keyboard dictation

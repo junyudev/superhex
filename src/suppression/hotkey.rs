@@ -2,6 +2,9 @@
 //! chord discards, stale-key recovery, and the chord breaker.
 
 use super::*;
+use crate::app_settings::EnhancedTrigger;
+mod locked;
+use locked::Lock;
 
 use crate::caps_lock_dictation::{CapsAction, CapsState, press_action};
 
@@ -9,6 +12,7 @@ use crate::caps_lock_dictation::{CapsAction, CapsState, press_action};
 pub enum HotkeyAction {
     Start,
     Finish,
+    FinishEnhanced,
     Discard(DiscardCause),
     /// Hex ended the recording: its input was lost or suspended.
     Cancel,
@@ -32,7 +36,7 @@ impl HotkeyAction {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
 enum State {
     Idle {
         // The last Recording release, kept only while double-tap lock may
@@ -52,7 +56,7 @@ enum State {
         started_at: CaptureInstant,
         previous_release: Option<CaptureInstant>,
     },
-    Locked,
+    Locked(Lock),
     Dirty,
 }
 
@@ -226,6 +230,7 @@ pub struct DictationHotkey {
     double_tap_only: bool,
     /// Press to start, press again to finish: releasing locks the capture.
     toggle: bool,
+    enhanced: Option<EnhancedTrigger>,
     /// Cancel works in every trigger mode, not only under Toggle: an extra
     /// dictation shortcut has its own mode and always takes its cancel key.
     cancel_in_any_mode: bool,
@@ -296,6 +301,7 @@ impl DictationHotkey {
             double_tap_enabled,
             double_tap_only: false,
             toggle: false,
+            enhanced: None,
             cancel_in_any_mode: false,
             cancel_by_key_while_held: false,
             escape_cancels_lock: false,
@@ -318,7 +324,7 @@ impl DictationHotkey {
     }
 
     pub fn is_recording(&self) -> bool {
-        matches!(self.state, State::Recording { .. } | State::Locked)
+        matches!(self.state, State::Recording { .. } | State::Locked(_))
     }
 
     /// The cancel shortcut this machine acts on now: only while it records,
@@ -368,10 +374,10 @@ impl DictationHotkey {
         let reason = match self.state {
             State::Recording { .. } if self.toggle => "Toggle's cancel shortcut is another key",
             State::Recording { .. } => "before the hold threshold",
-            State::Locked if self.toggle || self.cancel_in_any_mode => {
+            State::Locked(_) if self.toggle || self.cancel_in_any_mode => {
                 "the cancel shortcut is another key"
             }
-            State::Locked => "a hands-free capture in Hold mode has no cancel",
+            State::Locked(_) => "a hands-free capture in Hold mode has no cancel",
             _ => return,
         };
         let after_press_ms = match self.state {
@@ -390,33 +396,6 @@ impl DictationHotkey {
     /// second tap.
     pub fn has_pending_gesture(&self) -> bool {
         self.state.is_pending_gesture()
-    }
-
-    /// Recording hands-free: locked by a double tap, a Toggle release, or
-    /// `hex dictation start`.
-    pub fn is_locked(&self) -> bool {
-        matches!(self.state, State::Locked)
-    }
-
-    /// Recording while the trigger is physically held (`State::Recording`).
-    pub fn is_holding(&self) -> bool {
-        matches!(self.state, State::Recording { .. })
-    }
-
-    /// Labs › Stop phrase: ends a hands-free capture as its finishing press
-    /// does. No key is down when the words finish it, so the machine goes
-    /// idle as the Caps Lock finish and a suspend leave it, rather than
-    /// waiting on a stale-key recovery. A held press records on, and an idle
-    /// machine does nothing.
-    pub fn finish_hands_free(&mut self) -> Option<HotkeyAction> {
-        if !self.is_locked() {
-            return None;
-        }
-        self.state = State::IDLE;
-        self.stale_keys_neutral_since = None;
-        self.chord_break_at = None;
-        self.cancel_confirm.ended();
-        Some(HotkeyAction::Finish)
     }
 
     pub fn suppresses_recognition(&self) -> bool {
@@ -516,42 +495,13 @@ impl DictationHotkey {
         was_recording.then_some(HotkeyAction::Cancel)
     }
 
-    /// Locks an idle machine without a press, as a `hex dictation start`
-    /// does: the next shortcut press finishes it, the same as a double-tap
-    /// lock. Returns false while a press is in flight.
-    pub fn lock(&mut self) -> bool {
-        if !matches!(self.state, State::Idle { .. }) && !self.state.is_pending_gesture() {
-            return false;
-        }
-        self.state = State::Locked;
-        self.held.clear();
-        self.stale_keys_neutral_since = None;
-        self.chord_break_at = None;
-        self.cancel_confirm.started(std::time::Instant::now());
-        true
-    }
-
-    /// Transitions an actively held recording (`State::Recording`) into
-    /// hands-free `State::Locked` so releasing the key keeps recording.
-    /// Leaves `self.held` intact so the physical release is tracked normally.
-    pub fn lock_active(&mut self) -> bool {
-        if !matches!(self.state, State::Recording { .. }) {
-            return false;
-        }
-        self.state = State::Locked;
-        self.stale_keys_neutral_since = None;
-        self.chord_break_at = None;
-        self.cancel_confirm.started(std::time::Instant::now());
-        true
-    }
-
     /// A physical Caps Lock press (Labs › Caps Lock dictation). From Idle it
     /// locks a hands-free capture; from a lock it finishes it. A hold
     /// capture, a pending double tap, or another recording is left alone.
     pub fn caps_lock_toggle(&mut self) -> Option<HotkeyAction> {
         let state = match &self.state {
             State::Idle { .. } => CapsState::Idle,
-            State::Locked => CapsState::Recording,
+            State::Locked(_) => CapsState::Recording,
             _ => CapsState::Busy,
         };
         match press_action(state) {
@@ -613,7 +563,7 @@ impl DictationHotkey {
             State::Dirty => true,
             // A lock captures while the keyboard sits idle. A missed key-up would
             // otherwise block the fresh shortcut press that finishes it.
-            State::Idle { .. } | State::Locked => !self.held.keys_empty() || stale_modifiers,
+            State::Idle { .. } | State::Locked(_) => !self.held.keys_empty() || stale_modifiers,
             _ => false,
         };
         if !recoverable {
@@ -644,7 +594,7 @@ impl DictationHotkey {
         if sampled_through.duration_since(neutral_since) < STALE_KEY_NEUTRAL_DURATION {
             return;
         }
-        let locked = matches!(self.state, State::Locked);
+        let locked = matches!(self.state, State::Locked(_));
         let key_codes: Vec<u16> = self.held.key_codes().copied().collect();
         // A system shortcut such as Command-Tab swallows its key's release.
         // That resync is routine when no capture records and none of the
@@ -670,8 +620,10 @@ impl DictationHotkey {
         // neutral evidence for keys whose delayed edges may still arrive.
         self.modifier_history.flags = sampled_flags;
         self.modifier_history.flags_at = sampled_through;
-        // Repair bookkeeping only: a lock keeps capturing until a fresh press.
-        if !locked {
+        // A missed release isn't evidence of a hold. Let a fresh press finish.
+        if matches!(self.state, State::Locked(Lock::Ending(_))) {
+            self.state = State::Locked(Lock::HoldToFinish);
+        } else if !locked {
             self.state = State::IDLE;
         }
         self.chord_break_at = None;
@@ -816,13 +768,15 @@ impl DictationHotkey {
     }
 
     pub fn process(&mut self, event: InputEvent, now: CaptureInstant) -> Option<HotkeyAction> {
-        let was_locked = matches!(self.state, State::Locked);
+        let prior = self.state;
         let action = self.process_event(event, now);
-        self.track_chord_break(event, now, action, was_locked);
+        let lock_changed = matches!(prior, State::Locked(_)) && self.state != prior;
+        self.track_chord_break(event, now, action, lock_changed);
         match action {
             Some(HotkeyAction::Start) => self.cancel_confirm.started(std::time::Instant::now()),
             Some(
                 HotkeyAction::Finish
+                | HotkeyAction::FinishEnhanced
                 | HotkeyAction::Cancel
                 | HotkeyAction::CancelShortcut
                 | HotkeyAction::Discard(_),
@@ -851,7 +805,7 @@ impl DictationHotkey {
         event: InputEvent,
         now: CaptureInstant,
         action: Option<HotkeyAction>,
-        was_locked: bool,
+        lock_changed: bool,
     ) {
         if self.binding.key_code.is_some() || self.binding.modifiers.function {
             self.chord_break_at = None;
@@ -875,7 +829,10 @@ impl DictationHotkey {
                     now + MINIMUM_HOLD_DURATION
                 });
             }
-            Some(HotkeyAction::Finish) if was_locked && !released => {
+            // A gesture can change the lock without finishing the capture.
+            Some(HotkeyAction::Finish | HotkeyAction::FinishEnhanced) | None
+                if lock_changed && !released =>
+            {
                 self.chord_break_at = Some(now);
             }
             Some(_) => self.chord_break_at = None,
@@ -1125,7 +1082,7 @@ impl DictationHotkey {
                 if trigger_released
                     && now.duration_since(first_released_at) < DOUBLE_TAP_WINDOW =>
             {
-                self.state = State::Locked;
+                self.state = State::Locked(Lock::Plain);
                 Some(HotkeyAction::Start)
             }
             State::SecondTapPressed { .. } if trigger_released => {
@@ -1161,9 +1118,14 @@ impl DictationHotkey {
                 };
                 None
             }
-            State::Locked if trigger_pressed => {
-                self.state = State::Dirty;
-                Some(HotkeyAction::Finish)
+            State::Locked(lock) if trigger_pressed => self.press_locked(lock, now),
+            State::Locked(Lock::Ending(at)) if trigger_released && now >= at => {
+                self.state = State::IDLE;
+                Some(if now.duration_since(at) >= MINIMUM_HOLD_DURATION {
+                    HotkeyAction::FinishEnhanced
+                } else {
+                    HotkeyAction::Finish
+                })
             }
             State::Idle { last_release_at } if trigger_pressed => {
                 let previous_release = last_release_at.filter(|released| {
@@ -1183,14 +1145,14 @@ impl DictationHotkey {
                     && (now.duration_since(started_at) < MINIMUM_HOLD_DURATION
                         || !(self.tap_or_hold)()) =>
             {
-                self.state = State::Locked;
+                self.state = State::Locked(Lock::tapped(self.enhanced, started_at, now));
                 None
             }
             State::Recording {
                 previous_release: Some(released),
                 ..
             } if trigger_released && now.duration_since(released) < DOUBLE_TAP_WINDOW => {
-                self.state = State::Locked;
+                self.state = State::Locked(Lock::Plain);
                 None
             }
             State::Recording { .. } if trigger_released => {
@@ -1336,7 +1298,7 @@ impl DictationHotkey {
             State::Dirty if has_stale => {}
             State::Dirty => return Some("waiting for a neutral keyboard"),
             // Tracked keys block only modifier-only presses outside Dirty.
-            State::Idle { .. } | State::Locked if has_stale && binding_key.is_none() => {}
+            State::Idle { .. } | State::Locked(_) if has_stale && binding_key.is_none() => {}
             _ => return None,
         }
         let history = self.modifier_history;
@@ -1395,7 +1357,7 @@ impl DictationHotkey {
         );
         self.held.retain_keys(|code| !stale(code));
         // Command-Tab while hands-free: the press finishes the lock.
-        if !matches!(self.state, State::Locked) {
+        if !matches!(self.state, State::Locked(_)) {
             self.state = State::IDLE;
         }
         self.stale_keys_neutral_since = None;

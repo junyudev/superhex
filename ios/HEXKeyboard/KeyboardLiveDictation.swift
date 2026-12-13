@@ -102,6 +102,19 @@ final class KeyboardLiveDictation {
         stop()
     }
 
+    /// A GPT dictation's words, from VoiceBuddy Cloud when it is set up: over the keys only, as
+    /// GPT may write something else entirely (an edit, another language, a rule to confirm).
+    static func startCloud(sampleRate: Double, text: LiveDictationText?) -> KeyboardLiveDictation? {
+        guard let text else { return nil }
+        let available = os_proc_available_memory()
+        guard available == 0 || available >= floor,
+              let source = CloudLiveTranscriber(sampleRate: sampleRate) else { return nil }
+        let live = KeyboardLiveDictation(text: text, sampleRate: sampleRate, settings: LiveDictationSettings())
+        KeyboardProbeLog.shared.write("live: voicebuddy cloud")
+        live.attach(source, showsPreview: true, typesIntoField: false)
+        return live
+    }
+
     /// Finds the language the dictation will be transcribed in and starts Apple's recogniser
     /// for it, only if its model is already on the iPhone.
     private func resolve() {
@@ -156,7 +169,11 @@ final class KeyboardLiveDictation {
             translating: DictationTranslationSettings().isEnabled,
             fieldTakesTyping: text.fieldTakesTyping()
         )
-        text.begin(showsPreview: words.showsPreview, typesIntoField: words.typesIntoField)
+        attach(source, showsPreview: words.showsPreview, typesIntoField: words.typesIntoField)
+    }
+
+    private func attach(_ source: LiveTranscriptSource, showsPreview: Bool, typesIntoField: Bool) {
+        text.begin(showsPreview: showsPreview, typesIntoField: typesIntoField)
         source.onUpdate = { [weak self] transcript in self?.received(transcript) }
         source.onFailure = { [weak self] reason in self?.giveUp(reason) }
         self.source = source

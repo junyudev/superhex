@@ -137,7 +137,11 @@ fn live_typing_note() -> Option<&'static str> {
 
 /// The feature `name` names, if this OS has it and `reaches` admits it.
 /// Features that left Labs: `hex labs` still knows their names.
-const GRADUATED: [(&str, &str); 41] = [
+const GRADUATED: [(&str, &str); 42] = [
+    (
+        "buddy-rules",
+        "buddy-rules graduated: Buddy rules come on with GPT dictation; turn them off in GPT's options, or hex settings set gpt.buddy false",
+    ),
     (
         "mouse-shortcuts",
         "mouse-shortcuts graduated: record a mouse button directly in Settings on macOS",

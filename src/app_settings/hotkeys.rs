@@ -1318,6 +1318,8 @@ pub struct RuntimeHotkeys {
     pub typed_text: Option<RuntimeHotkey>,
     /// Labs › Second dictation shortcut, while it is on and bound.
     pub second_dictation: Option<RuntimeHotkey>,
+    pub enhanced_trigger: Option<EnhancedTrigger>,
+    pub enhanced_dictation: Option<RuntimeHotkey>,
     /// Labs › Model switch shortcut, while it is on and bound to a saved
     /// other model.
     pub model_switch: Option<RuntimeHotkey>,
@@ -1338,9 +1340,31 @@ pub struct RuntimeHotkeys {
     pub cancel_any_mode: bool,
 }
 
+impl AppSettings {
+    /// Resolve service availability when settings or setup change. Input
+    /// callbacks only read the cached bindings and never touch the store.
+    pub(super) fn configured_hotkeys(&self) -> RuntimeHotkeys {
+        let keys = self.runtime_hotkeys();
+        #[cfg(target_os = "macos")]
+        if keys.enhanced_trigger.is_some()
+            && !matches!(
+                crate::dictation::voice_buddy::setup(),
+                crate::dictation::backend::Setup::Ready { .. }
+            )
+        {
+            return RuntimeHotkeys {
+                enhanced_trigger: None,
+                enhanced_dictation: None,
+                ..keys
+            };
+        }
+        keys
+    }
+}
+
 impl RuntimeHotkeys {
     /// The shortcuts [`Self::all`] lists by name, before the extra rows.
-    const NAMED: usize = 9;
+    const NAMED: usize = 10;
 
     /// Every shortcut Hex matches, for suppression and chord evidence.
     pub fn all(self) -> [Option<RuntimeHotkey>; Self::NAMED + MAX_EXTRA_DICTATION_SHORTCUTS] {
@@ -1352,6 +1376,7 @@ impl RuntimeHotkeys {
             self.raw_dictation,
             self.typed_text,
             self.second_dictation,
+            self.enhanced_dictation,
             self.model_switch,
             self.meeting,
         ];
@@ -1381,6 +1406,8 @@ impl Default for RuntimeHotkeys {
             raw_dictation: None,
             typed_text: None,
             second_dictation: None,
+            enhanced_trigger: None,
+            enhanced_dictation: None,
             model_switch: None,
             meeting: None,
             extra_dictation: [None; MAX_EXTRA_DICTATION_SHORTCUTS],

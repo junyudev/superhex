@@ -1,17 +1,31 @@
-# Hex for iPhone
+# VoiceBuddy for iPhone
 
-**Status:** Internal TestFlight app (`HEXMobile`), custom keyboard extension
-(`HEXKeyboard`), and Live Activity + Control Center widget extension
-(`HEXWidgets`). Dictation runs on the iPhone: Apple Speech on iOS 26+
-(`SpeechTranscriber`, or `DictationTranscriber` for the languages it lacks),
-FluidAudio Parakeet V2 (iOS 18+, English), and `SFSpeechRecognizer` before
-iOS 26. The keyboard dictates by itself on iOS 26+ (in-keyboard dictation), or
-over the shared App Group (`group.anomaly.hex.mobile`) in a warm session.
-Audio never leaves the iPhone, and Hex removes each capture's file after
-inference, cancellation, or failure.
+This is a source build for iOS 18 and later. Build the `HEXMobile` scheme using
+[the build guide](docs/build-and-test.md). The keyboard and the Control Center
+and Live Activity extension are embedded. To install on a connected iPhone, run
+`VOICEBUDDY_TEAM=<team id> scripts/install-device.sh` from `ios/`.
 
-This README is the map. Each area's detail lives in `docs/`, and the doc for
-the area you touch is the spec for it.
+1. Open VoiceBuddy and allow microphone access. For typing in other apps, add
+   VoiceBuddy Keyboard in iOS Settings and allow Full Access.
+2. Dictation starts locally. In **Settings → Dictation → Speech**, tap
+   **VoiceBuddy Cloud** to register this iPhone with the speech service, or
+   **GPT** to sign in with ChatGPT on this iPhone. **Buddy rules** comes on
+   with GPT; turn it off under **Prompts and Buddy rules**. Your account must
+   have access to the configured model, from a country or region OpenAI serves.
+3. Dictate in the app or keyboard. For the Action Button, select the **Dictate
+   with VoiceBuddy** shortcut. Press once to start and again to copy the result.
+4. Say “Buddy, remember to write it in English when I end with ‘in English’.”
+   Confirm the rule in the app or keyboard. Next time, end a sentence with
+   “in English”. Use **Verbatim** to bypass Buddy.
+
+VoiceBuddy Cloud sends only the audio. GPT sends the audio, style, prompts,
+custom vocabulary and any active rules to OpenAI. Identities, rules and edited
+prompts are shared between the app and keyboard on this iPhone. They do not
+sync with your Mac. See [dictation](docs/dictation.md)
+for the data flow and limits.
+
+The area docs below include upstream Hex implementation notes. Its TestFlight
+and App Store instructions refer to the upstream product.
 
 ## Area docs
 
@@ -42,7 +56,8 @@ the area you touch is the spec for it.
 
 ## Build and test
 
-Prerequisites: Xcode 26+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.46.0+.
+Prerequisites: Xcode 26+, [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.46.0+ and Rust with
+the `aarch64-apple-ios` and `aarch64-apple-ios-sim` targets.
 
 ```sh
 cd ios

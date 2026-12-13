@@ -37,6 +37,7 @@ impl Feature {
             Self::SpokenSymbols => "Spoken symbols",
             Self::PickerSortFilter => "Sort and filter models",
             Self::SidedChords => "Left and right keys",
+            Self::EnhancedDictation => "Enhanced dictation",
             Self::TapOrHold => "Tap or hold",
             Self::DoubleTapModifiers => "Double-tap Option, Command, or Globe",
             Self::BenchmarkDetails => "Model test details",
@@ -212,6 +213,9 @@ impl Feature {
             }
             Self::SidedChords => {
                 "Tell left and right Option, Command, Shift, and Control apart, so Right Command + Right Option doesn't trigger from the left keys"
+            }
+            Self::EnhancedDictation => {
+                "Use GPT for one VoiceBuddy Cloud recording. Choose a gesture or a separate shortcut in General."
             }
             Self::TapOrHold => {
                 "In Toggle mode, hold the shortcut to dictate until you let go. A short tap still starts and stops."
