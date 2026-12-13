@@ -309,6 +309,10 @@ fn show_for(message: &str, visible: Duration) {
 /// Hides a failure notice at once when a new capture starts; live words
 /// already on the plate stay.
 pub(crate) fn capture_started() {
+    #[cfg(target_os = "macos")]
+    if crate::dictation::gpt::buddy_on() {
+        super::buddy_rule::dismiss();
+    }
     dismiss_notice();
 }
 

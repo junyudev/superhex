@@ -191,7 +191,7 @@ struct SetupSheet: View {
 
     /// Hex's model and the Hex key's own (KeyboardSpeechPreparation).
     private var modelReady: Bool {
-        dictation.isModelReady && keyboardSpeech.isReady
+        dictation.usesRemote || (dictation.isModelReady && keyboardSpeech.isReady)
     }
     @State private var contentHeight: CGFloat = 360
     @FocusState private var checkFocused: Bool
@@ -393,12 +393,14 @@ struct SetupSheet: View {
     }
 
     private var modelFailed: Bool {
+        if dictation.usesRemote { return false }
         if case .failed = keyboardSpeech.state { return true }
         if case .failed = dictation.phase { return !dictation.isModelReady }
         return false
     }
 
     private var modelStatus: String {
+        if dictation.usesRemote { return dictation.backend.title }
         if dictation.isModelReady && !keyboardSpeech.isReady {
             switch keyboardSpeech.state {
             case .downloading(let fraction): return "\(Int(fraction * 100))%"

@@ -17,6 +17,8 @@ mod codec;
 mod config;
 mod crypto;
 mod network;
+/// GPT dictation's upload format, shared by the Mac and iPhone clients.
+pub mod ogg;
 mod session;
 mod wire;
 

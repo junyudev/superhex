@@ -67,7 +67,9 @@ impl Tour {
 }
 
 pub(super) fn progress(ui: &Ui) -> (bool, ModelProgress) {
-    let ready = ui.picker.selected_ready(&ui.settings) || super::voice_buddy::in_effect(ui);
+    let ready = ui.picker.selected_ready(&ui.settings)
+        || super::voice_buddy::in_effect(ui)
+        || super::gpt::in_effect(ui);
     let selected = crate::transcription::models::validate(&ui.settings.transcription).ok();
     let transcription = ui.view.as_ref().map(|view| &view.transcription);
     let downloading = selected.and_then(|model| {

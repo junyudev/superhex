@@ -115,6 +115,8 @@ extension DictationController {
         let startedAt: TimeInterval
         let keyboardJobID: String?
         let preferences: DictationPipeline.Preferences
+        let gpt: GPTDictation?
+        let cloud: CloudDictation?
         let usesCleanup: Bool
         /// Snapshot of the speech engine active when capture started, for cleanup ASR policy.
         let engine: DictationEngine

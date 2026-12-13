@@ -129,6 +129,9 @@ pub(super) fn basics(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Option<El> {
     }
     if super::voice_buddy::chosen(ui) {
         rows.push(super::voice_buddy::status_row(ui, p));
+        rows.extend(super::gpt::fallback_row(ui, p));
+    } else if super::gpt::chosen(ui) {
+        rows.push(super::gpt::status_row(ui, p));
     } else {
         rows.push(language_row(ui, p, layer).into());
         rows.extend(chinese::rows(ui, p, layer));
@@ -1045,6 +1048,24 @@ pub(super) fn application(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<CardRow
                 &sounds,
                 &rune_theme_opencode::icons::CHEVRON_RIGHT,
                 super::sound_sets::open,
+            ),
+        )
+        .into(),
+    );
+    rows.push(
+        icon_row(
+            p,
+            "prompts",
+            &SPARKLES,
+            tr("Prompts"),
+            None,
+            value_button(
+                p,
+                "prompts-control",
+                tr("Prompts"),
+                tr("Edit"),
+                &rune_theme_opencode::icons::CHEVRON_RIGHT,
+                super::prompts::open,
             ),
         )
         .into(),

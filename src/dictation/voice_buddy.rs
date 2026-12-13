@@ -67,20 +67,23 @@ pub(crate) fn configure(settings: &AppSettings) {
     };
 }
 
-/// A saved, usable configuration is the person's consent to send audio.
+/// A saved, usable configuration (or a connected Codex sign-in) is the
+/// person's consent to send audio; without one, dictation stays local.
 pub(crate) fn effective_backend(settings: &AppSettings) -> DictationBackend {
-    effective(settings.dictation_backend, &setup())
+    let gpt = settings.gpt.connected && super::gpt::signed_in();
+    effective(settings.dictation_backend, &setup(), gpt)
 }
 
-fn effective(chosen: DictationBackend, setup: &Setup) -> DictationBackend {
-    if chosen == DictationBackend::VoiceBuddy && matches!(setup, Setup::Ready { .. }) {
-        return DictationBackend::VoiceBuddy;
+fn effective(chosen: DictationBackend, setup: &Setup, gpt_ready: bool) -> DictationBackend {
+    match chosen {
+        DictationBackend::VoiceBuddy if matches!(setup, Setup::Ready { .. }) => chosen,
+        DictationBackend::Gpt if gpt_ready => chosen,
+        _ => DictationBackend::Local,
     }
-    DictationBackend::Local
 }
 
 pub(crate) fn current_backend() -> DictationBackend {
-    effective(lock(preferences()).backend, &setup())
+    effective(lock(preferences()).backend, &setup(), super::gpt::ready())
 }
 
 pub(crate) fn chosen_backend() -> DictationBackend {
@@ -226,13 +229,26 @@ fn reason(failure: &voice_buddy::Failure) -> FailureReason {
     }
 }
 
-pub(crate) fn failure_message(reason: FailureReason) -> &'static str {
-    match reason {
-        FailureReason::Connection => "Could not connect to the speech service",
-        FailureReason::TimedOut => "The speech service did not answer in time",
-        FailureReason::Rejected => "The speech service refused this configuration",
-        FailureReason::Service => "The speech service could not transcribe this dictation",
-        FailureReason::NotSetUp => "VoiceBuddy Cloud is not set up and no local model is ready",
+/// The log's and a printing stop's words for a failed dictation, naming the
+/// service that failed and never what was said.
+pub(crate) fn failure_message(backend: DictationBackend, reason: FailureReason) -> &'static str {
+    match (backend, reason) {
+        (DictationBackend::Gpt, FailureReason::Connection) => "Could not connect to OpenAI",
+        (DictationBackend::Gpt, FailureReason::TimedOut) => "OpenAI did not answer in time",
+        (DictationBackend::Gpt, FailureReason::Rejected) => "OpenAI refused the Codex sign-in",
+        (DictationBackend::Gpt, FailureReason::Service) => {
+            "GPT could not transcribe this dictation"
+        }
+        (DictationBackend::Gpt, FailureReason::NotSetUp) => {
+            "GPT is not connected and no local model is ready"
+        }
+        (_, FailureReason::Connection) => "Could not connect to the speech service",
+        (_, FailureReason::TimedOut) => "The speech service did not answer in time",
+        (_, FailureReason::Rejected) => "The speech service refused this configuration",
+        (_, FailureReason::Service) => "The speech service could not transcribe this dictation",
+        (_, FailureReason::NotSetUp) => {
+            "VoiceBuddy Cloud is not set up and no local model is ready"
+        }
     }
 }
 

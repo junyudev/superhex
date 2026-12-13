@@ -29,6 +29,8 @@ pub(crate) mod english_casing;
 #[cfg(target_os = "macos")]
 mod environment;
 pub(crate) mod filler_words;
+#[cfg(target_os = "macos")]
+pub(crate) mod gpt;
 pub(crate) mod indicator;
 pub(crate) mod italian_cleanup;
 pub(crate) mod live_text;

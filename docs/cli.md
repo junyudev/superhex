@@ -737,11 +737,13 @@ for [recovery](dictation.md#recover-a-dictation) at the current focus. It
 takes no `--raw`, `--print` or `--mic` flag and reports unchanged if no clip is
 held. Other platforms answer `unsupported`.
 
-The settings keys `dictation_backend` (`voice_buddy` or `local`) and
+The settings keys `dictation_backend` (`voice_buddy`, `gpt` or `local`) and
 `voice_buddy.polish`, `.traditional`, `.paragraph`, `.reduce_redundancy` control
 macOS dictation. Choosing VoiceBuddy Cloud registers, imports and scans nothing: the
 window's Set up, Use it, or Choose file… does that, and until setup succeeds
-Hex uses Local. `model use` and choosing a local model select Local.
+Hex uses Local. GPT requires a connected Codex sign-in. On macOS,
+`gpt.buddy` (on by default) allows [spoken edits and reusable rules](dictation.md#buddy-rules)
+in direct GPT dictations. `model use` and choosing a local model select Local.
 Meetings, Annotate, host audio, benchmarks and retranscription remain local.
 
 `memory_footprint_bytes` is the physical footprint Activity Monitor shows.

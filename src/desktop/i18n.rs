@@ -726,6 +726,8 @@ mod tests {
         include_str!("../rune_ui/models.rs"),
         include_str!("../rune_ui/found.rs"),
         include_str!("../rune_ui/voice_buddy.rs"),
+        include_str!("../rune_ui/gpt.rs"),
+        include_str!("../rune_ui/gpt_usage.rs"),
         include_str!("../rune_ui/dictation_failed.rs"),
         include_str!("../rune_ui/live_text.rs"),
         include_str!("../rune_ui/found_choice.rs"),

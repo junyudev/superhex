@@ -316,6 +316,9 @@ pub struct AppSettings {
     pub dictation_backend: crate::dictation::backend::DictationBackend,
     #[serde(alias = "mouse_voice")]
     pub voice_buddy: crate::dictation::backend::VoiceBuddyPreferences,
+    /// GPT dictation through the person's Codex sign-in, and whether it
+    /// stands in when VoiceBuddy Cloud fails.
+    pub gpt: crate::dictation::backend::GptPreferences,
     pub dictation_hotkey: HotkeyBinding,
     /// Retired Voice Action shortcut, kept untouched in `settings.json`.
     #[serde(
@@ -511,6 +514,7 @@ impl Default for AppSettings {
             shortcut_mode: crate::dictation::ShortcutMode::Hold,
             dictation_backend: Default::default(),
             voice_buddy: Default::default(),
+            gpt: Default::default(),
             dictation_hotkey: HotkeyBinding::default(),
             retired_edit_hotkey: None,
             paste_last_hotkey: Some(HotkeyBinding::paste_last_default()),
@@ -896,6 +900,8 @@ impl AppSettings {
         screenshots::apply_screenshots(self);
         #[cfg(target_os = "macos")]
         crate::dictation::voice_buddy::configure(self);
+        #[cfg(target_os = "macos")]
+        crate::dictation::gpt::configure(self);
         #[cfg(hex_capture)]
         {
             *CAPTURE_SETTINGS
