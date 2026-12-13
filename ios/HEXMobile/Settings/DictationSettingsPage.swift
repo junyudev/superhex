@@ -95,6 +95,27 @@ struct DictationSettingsPage: View {
     var body: some View {
         SettingsPageScaffold(title: "Dictation", startsAt: opensAtSpeechModel ? Self.speechModelRow : nil) {
             SettingsCard {
+                NavigationLink {
+                    SpeechSettingsPage(dictation: dictation)
+                } label: {
+                    HStack(spacing: 12) {
+                        SettingsRowLabel(title: VoiceBuddyText.value("Speech", "语音识别"))
+                        Spacer(minLength: 8)
+                        Text(dictation.backend.title)
+                            .font(.subheadline)
+                            .foregroundStyle(HexTheme.textMuted)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(HexTheme.textFaint)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                SettingsDivider()
+
                 HStack(spacing: 12) {
                     SettingsRowLabel(title: String(localized: "Style"))
                     Spacer(minLength: 8)
@@ -117,138 +138,146 @@ struct DictationSettingsPage: View {
                 .padding(.horizontal, 16)
                 .frame(minHeight: 48)
 
-                DictationLanguageRow(dictation: dictation)
-
-                SettingsDivider()
-
-                TranslateDictationRow()
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .frame(minHeight: 50)
-            }
-
-            SettingsSectionHeader(title: "Formatting")
-
-            SettingsCard {
-                // After the style, on every path (`DictationPipeline`). Casual lowercases sentence
-                // starts by itself, which read as this switch not working (TestFlight build 149).
-                SettingsToggleRow(
-                    title: String(localized: "Lowercase"),
-                    detail: dictation.style == .casual
-                        ? String(localized: "Casual starts sentences lowercase anyway. Pick Polished for capitals.")
-                        : nil,
-                    isOn: toggleBinding(
-                        { DictationLowercaseSettings().isEnabled },
-                        { DictationLowercaseSettings().isEnabled = $0 }
-                    )
-                )
-
-                SettingsDivider()
-
-                // Inside the style, on every path (`SpokenLists`).
-                SettingsToggleRow(
-                    title: String(localized: "Format lists"),
-                    detail: String(localized: "Say “first, second” or “bullet” for a list"),
-                    isOn: toggleBinding(
-                        { DictationListSettings().isEnabled },
-                        { DictationListSettings().isEnabled = $0 }
-                    )
-                )
-
-                // Spoken punctuation, Numbers as digits, and End with a period are ignored in
-                // Verbatim, so hide them when Verbatim is active.
-                if showsStyleFormatting {
-                    SettingsDivider()
-
-                    SettingsToggleRow(
-                        title: String(localized: "Spoken punctuation"),
-                        detail: String(localized: "Say “comma” or “question mark”"),
-                        isOn: toggleBinding(
-                            { DictationPunctuationSettings().isEnabled },
-                            { DictationPunctuationSettings().isEnabled = $0 }
-                        )
-                    )
+                if !dictation.usesGPT {
+                    // VoiceBuddy Cloud recognises Chinese and English by itself.
+                    if !dictation.usesRemote {
+                        DictationLanguageRow(dictation: dictation)
+                    }
 
                     SettingsDivider()
-
-                    SettingsToggleRow(
-                        title: String(localized: "Numbers as digits"),
-                        detail: String(localized: "“Five point five” becomes 5.5"),
-                        isOn: toggleBinding(
-                            { DictationNumberSettings().isEnabled },
-                            { DictationNumberSettings().isEnabled = $0 }
-                        )
-                    )
-
-                    SettingsDivider()
-
-                    SettingsToggleRow(
-                        title: String(localized: "End with a period"),
-                        detail: String(localized: "Off still keeps ? and !"),
-                        isOn: toggleBinding(
-                            { DictationPeriodSettings().isEnabled },
-                            { DictationPeriodSettings().isEnabled = $0 }
-                        )
-                    )
+                    TranslateDictationRow()
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .frame(minHeight: 50)
                 }
             }
 
-            // While the keyboard records by itself (iOS 26 and later): one 3-way choice for live
-            // words instead of two interacting switches.
-            if #available(iOS 26.0, *) {
+            if !dictation.usesGPT {
+                SettingsSectionHeader(title: "Formatting")
+
                 SettingsCard {
-                    SettingsAdaptiveRow(
-                        title: String(localized: "Live words"),
-                        detail: liveMode.detail
-                    ) {
-                        SettingsSegments(
-                            items: LiveDictationMode.allCases,
-                            selected: liveMode,
-                            label: \.label,
-                            onSelect: { mode in
-                                mode.write()
-                                revision += 1
-                            }
+                    // After the style, on every path (`DictationPipeline`). Casual lowercases sentence
+                    // starts by itself, which read as this switch not working (TestFlight build 149).
+                    SettingsToggleRow(
+                        title: String(localized: "Lowercase"),
+                        detail: dictation.style == .casual
+                            ? String(localized: "Casual starts sentences lowercase anyway. Pick Polished for capitals.")
+                            : nil,
+                        isOn: toggleBinding(
+                            { DictationLowercaseSettings().isEnabled },
+                            { DictationLowercaseSettings().isEnabled = $0 }
+                        )
+                    )
+
+                    SettingsDivider()
+
+                    // Inside the style, on every path (`SpokenLists`).
+                    SettingsToggleRow(
+                        title: String(localized: "Format lists"),
+                        detail: String(localized: "Say “first, second” or “bullet” for a list"),
+                        isOn: toggleBinding(
+                            { DictationListSettings().isEnabled },
+                            { DictationListSettings().isEnabled = $0 }
+                        )
+                    )
+
+                    // Spoken punctuation, Numbers as digits, and End with a period are ignored in
+                    // Verbatim, so hide them when Verbatim is active.
+                    if showsStyleFormatting {
+                        SettingsDivider()
+
+                        SettingsToggleRow(
+                            title: String(localized: "Spoken punctuation"),
+                            detail: String(localized: "Say “comma” or “question mark”"),
+                            isOn: toggleBinding(
+                                { DictationPunctuationSettings().isEnabled },
+                                { DictationPunctuationSettings().isEnabled = $0 }
+                            )
+                        )
+
+                        SettingsDivider()
+
+                        SettingsToggleRow(
+                            title: String(localized: "Numbers as digits"),
+                            detail: String(localized: "“Five point five” becomes 5.5"),
+                            isOn: toggleBinding(
+                                { DictationNumberSettings().isEnabled },
+                                { DictationNumberSettings().isEnabled = $0 }
+                            )
+                        )
+
+                        SettingsDivider()
+
+                        SettingsToggleRow(
+                            title: String(localized: "End with a period"),
+                            detail: String(localized: "Off still keeps ? and !"),
+                            isOn: toggleBinding(
+                                { DictationPeriodSettings().isEnabled },
+                                { DictationPeriodSettings().isEnabled = $0 }
+                            )
                         )
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .frame(minHeight: 50)
+                }
+
+                // While the keyboard records by itself (iOS 26 and later): one 3-way choice for live
+                // words instead of two interacting switches. Live words come from this iPhone's model.
+                if #available(iOS 26.0, *), !dictation.usesRemote {
+                    SettingsCard {
+                        SettingsAdaptiveRow(
+                            title: String(localized: "Live words"),
+                            detail: liveMode.detail
+                        ) {
+                            SettingsSegments(
+                                items: LiveDictationMode.allCases,
+                                selected: liveMode,
+                                label: \.label,
+                                onSelect: { mode in
+                                    mode.write()
+                                    revision += 1
+                                }
+                            )
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .frame(minHeight: 50)
+                    }
                 }
             }
 
             SettingsCard {
-                SettingsToggleRow(
-                    title: String(localized: "Clean up what I say"),
-                    detail: String(localized: "Drops ums, repeats and corrected words"),
-                    isOn: toggleBinding(
-                        { CleanupTaggerSettings().isEnabled },
-                        { enabled in
-                            CleanupTaggerSettings().isEnabled = enabled
-                            if enabled {
-                                CleanupV3Engine.shared.prepare()
-                            } else {
-                                CleanupV3Engine.shared.unload()
+                if !dictation.usesRemote {
+                    SettingsToggleRow(
+                        title: String(localized: "Clean up what I say"),
+                        detail: String(localized: "Drops ums, repeats and corrected words"),
+                        isOn: toggleBinding(
+                            { CleanupTaggerSettings().isEnabled },
+                            { enabled in
+                                CleanupTaggerSettings().isEnabled = enabled
+                                if enabled {
+                                    CleanupV3Engine.shared.prepare()
+                                } else {
+                                    CleanupV3Engine.shared.unload()
+                                }
                             }
-                        }
+                        )
                     )
-                )
 
-                if cleanupOn {
-                    // The model is 30 MB, so it says where its download stands and lets a
-                    // cellular-only iPhone get it; English cleanup itself runs in the app.
-                    CleanupV3ModelStatus(download: CleanupV3Download.shared)
+                    if cleanupOn {
+                        // The model is 30 MB, so it says where its download stands and lets a
+                        // cellular-only iPhone get it; English cleanup itself runs in the app.
+                        CleanupV3ModelStatus(download: CleanupV3Download.shared)
 
-                    Text("English cleanup runs in the Hex app; in the keyboard, the smaller rules run.")
-                        .font(.footnote)
-                        .foregroundStyle(HexTheme.textMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 12)
-                        .accessibilityIdentifier("cleanup-tagger-detail")
+                        Text("English cleanup runs in the Hex app; in the keyboard, the smaller rules run.")
+                            .font(.footnote)
+                            .foregroundStyle(HexTheme.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 12)
+                            .accessibilityIdentifier("cleanup-tagger-detail")
+                    }
+
+                    SettingsDivider()
                 }
-
-                SettingsDivider()
 
                 SettingsToggleRow(
                     title: String(localized: "Custom vocabulary"),
@@ -269,50 +298,52 @@ struct DictationSettingsPage: View {
                 HexWordsRows(isOn: customVocabularyOn)
             }
 
-            SettingsCard {
-                SettingsToggleRow(
-                    title: String(localized: "Speech model in keyboard"),
-                    detail: keyboardParakeetFits
-                        ? String(localized: "Until it's ready, the keyboard uses Apple's speech recognition")
-                        : String(localized: "Needs an iPhone with 6 GB of memory or more"),
-                    isOn: $keyboardParakeet
-                )
-                .disabled(!keyboardParakeetFits)
+            if !dictation.usesRemote {
+                SettingsCard {
+                    SettingsToggleRow(
+                        title: String(localized: "Speech model in keyboard"),
+                        detail: keyboardParakeetFits
+                            ? String(localized: "Until it's ready, the keyboard uses Apple's speech recognition")
+                            : String(localized: "Needs an iPhone with 6 GB of memory or more"),
+                        isOn: $keyboardParakeet
+                    )
+                    .disabled(!keyboardParakeetFits)
 
-                // Where the iPhone has the memory for either model (the switch above says why not).
-                if keyboardParakeetFits {
-                    SettingsDivider()
+                    // Where the iPhone has the memory for either model (the switch above says why not).
+                    if keyboardParakeetFits {
+                        SettingsDivider()
 
-                    SpeechModelChoiceRow(choice: speechModel) { choice in
-                        choice.select()
-                        withAnimation(HexMotion.settleAnimation(reduceMotion: reduceMotion)) {
-                            speechModel = SpeechModelChoice.current
+                        SpeechModelChoiceRow(choice: speechModel) { choice in
+                            choice.select()
+                            withAnimation(HexMotion.settleAnimation(reduceMotion: reduceMotion)) {
+                                speechModel = SpeechModelChoice.current
+                            }
+                        }
+
+                        if speechModel == .multilingual {
+                            MultilingualModelStatus(
+                                download: dictation.multilingualDownload,
+                                retry: { dictation.retryMultilingualParakeet() },
+                                turnOff: { SpeechModelChoice.english.select(); speechModel = .english },
+                                useMobileData: { dictation.useMobileDataForMultilingualParakeet() }
+                            )
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 12)
                         }
                     }
 
-                    if speechModel == .multilingual {
-                        MultilingualModelStatus(
-                            download: dictation.multilingualDownload,
-                            retry: { dictation.retryMultilingualParakeet() },
-                            turnOff: { SpeechModelChoice.english.select(); speechModel = .english },
-                            useMobileData: { dictation.useMobileDataForMultilingualParakeet() }
+                    if keyboardParakeet {
+                        KeyboardParakeetStatus(
+                            download: KeyboardParakeetDownload.shared,
+                            multilingual: speechModel == .multilingual,
+                            offersMobileData: true
                         )
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 12)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 12)
                     }
                 }
-
-                if keyboardParakeet {
-                    KeyboardParakeetStatus(
-                        download: KeyboardParakeetDownload.shared,
-                        multilingual: speechModel == .multilingual,
-                        offersMobileData: true
-                    )
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 12)
-                }
+                .id(Self.speechModelRow)
             }
-            .id(Self.speechModelRow)
 
             // Keep mic warm and the microphone itself, apart from the speech model.
             SettingsSectionHeader(title: "Microphone")

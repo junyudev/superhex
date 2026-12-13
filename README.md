@@ -3,8 +3,10 @@
 <img src=".github/assets/voicebuddy-icon.png" width="96" alt="VoiceBuddy icon">
 
 Hold your dictation shortcut, speak, and release it to paste at the cursor.
-VoiceBuddy is a desktop fork of [Hex](https://github.com/anomalyco/hex)
-for macOS, Linux and Windows, at [voicebuddy.jyu.app](https://voicebuddy.jyu.app).
+VoiceBuddy is a fork of [Hex](https://github.com/anomalyco/hex) for macOS,
+Linux and Windows, at [voicebuddy.jyu.app](https://voicebuddy.jyu.app). The
+[iPhone source build](ios/README.md) includes the keyboard, Action Button,
+GPT dictation and Buddy rules.
 
 ## Install on macOS
 
@@ -46,8 +48,10 @@ a per-user installation.
 ## Speech
 
 On macOS, dictation goes to [VoiceBuddy Cloud](docs/dictation.md) once you set
-it up or import a configuration; until then it stays on a local model, which
-you can also pick at any time in Settings › General.
+it up or import a configuration, or to GPT-6.3-Astra once you connect your
+Codex sign-in; until then it stays on a local model, which you can also pick
+at any time in Settings › General. With GPT connected, it can also take over
+a dictation VoiceBuddy Cloud couldn't finish.
 
 ## Use VoiceBuddy
 
@@ -55,8 +59,10 @@ you can also pick at any time in Settings › General.
 - Use General to change the shortcut and microphone, Output to correct
   words or run transformations, and History to find a dictation.
 - Run `voicebuddy --help` for commands and `voicebuddy status` to check
-  the running app. Custom transformations live in
-  `~/.config/voicebuddy/hex.config.ts`.
+  the running app. `voicebuddy transcribe <file>` sends a recording where
+  dictation goes (`voicebuddy speech`). Agents can learn the commands from
+  [the skill](https://voicebuddy.jyu.app/skill.md). Custom transformations
+  live in `~/.config/voicebuddy/hex.config.ts`.
 
 Source installs show the build commit and have automatic updates disabled.
 Run the installer again to update. See the [identity and migration

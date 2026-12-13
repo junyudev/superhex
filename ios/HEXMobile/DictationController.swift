@@ -148,7 +148,14 @@ final class DictationController {
     private(set) var microphone: MicrophoneChoice
     var handoffNotice: String?
     var engine: DictationEngine = .undecided
-    var engineName: String { engine.displayName }
+    var engineName: String { backend.isRemote ? backend.title : engine.displayName }
+    /// Settings › Dictation › Speech: this iPhone, VoiceBuddy Cloud or GPT.
+    var backend: SpeechBackend = .local
+    var usesGPT: Bool { backend == .gpt }
+    /// Audio leaves the iPhone, so no local speech model is prepared.
+    var usesRemote: Bool { backend.isRemote }
+    @ObservationIgnored var gptTranscribe: GPTClient.Transcribe = GPTClient.transcribe
+    @ObservationIgnored var cloudTranscribe: CloudDictation.Transcribe = CloudDictation.transcribe
     var transcriptionLanguage = "English"
     /// The BCP 47 identifier of `transcriptionLanguage`, for the steps that depend on it.
     var transcriptionLanguageID = "en-US"
@@ -231,6 +238,7 @@ final class DictationController {
 
         self.audio = resolvedAudio
         self.keyboardBridge = resolvedBridge
+        self.backend = resolvedBridge.buddy.backend
         self.transcriber = initialTranscriber
         self.transcriberFactory = transcriberFactory ?? Self.defaultTranscriber
         self.multilingualDownload = multilingualDownload ?? ParakeetUltraDownload()
@@ -292,7 +300,8 @@ final class DictationController {
         #endif
 
         if autoPrepareOnInit {
-            prepareAtLaunch(hasCachedModel: hasCachedModel)
+            if usesRemote { prepareRemote() }
+            else { prepareAtLaunch(hasCachedModel: hasCachedModel) }
         }
     }
 
@@ -624,10 +633,9 @@ final class DictationController {
         transcriptionTask?.cancel()
         transcriptionTask = nil
         let effectiveStyle = styleOverride ?? style
-        let usesCleanup = cleanupSettings.isEnabled
         let language = transcriptionLanguageID
         let activeEngine = engine
-        let preferences = DictationPipeline.Preferences.current(
+        var preferences = DictationPipeline.Preferences.current(
             style: effectiveStyle,
             vocabulary: customVocabularySettings,
             corrections: learnedDictationCorrections(language),
@@ -640,7 +648,17 @@ final class DictationController {
             greeklish: greeklishSettings,
             period: periodSettings
         )
-        if preferences.cleanupTagger && effectiveStyle != .verbatim && SpeechLanguagePicker.isEnglish(language) {
+        let gpt = GPTDictation(keyboardBridge.buddy, preferences: preferences)
+        let cloud = CloudDictation(keyboardBridge.buddy, preferences: preferences)
+        if gpt != nil {
+            keyboardBridge.buddy.dismiss()
+            transcript = ""
+            keyboardResult = nil
+        }
+        // The service polishes Cloud text itself; local cleanup would only rewrite it again.
+        if cloud != nil { preferences.cleanupTagger = false }
+        let usesCleanup = cloud == nil && cleanupSettings.isEnabled
+        if gpt == nil && preferences.cleanupTagger && effectiveStyle != .verbatim && SpeechLanguagePicker.isEnglish(language) {
             cleanupTagger.prepare()
         }
         let sharesHeard = typingJournalSettings.isEnabled
@@ -695,6 +713,8 @@ final class DictationController {
                     startedAt: startedAt,
                     keyboardJobID: keyboardJobID,
                     preferences: preferences,
+                    gpt: gpt,
+                    cloud: cloud,
                     usesCleanup: usesCleanup,
                     engine: activeEngine,
                     sharesHeard: sharesHeard,
@@ -770,7 +790,8 @@ final class DictationController {
         // A keyboard's dictation finishes with Hex in the background, and in One shot nothing
         // keeps Hex running once the microphone closes: iOS would suspend it mid-transcription
         // and the text would never reach the keyboard.
-        let backgroundTime = keyboardJobID != nil ? BackgroundTime("Keyboard dictation") : nil
+        let backgroundTime = keyboardJobID != nil || session.gpt != nil || session.cloud != nil
+            ? BackgroundTime("VoiceBuddy dictation") : nil
 
         transcriptionTask?.cancel()
         transcriptionTask = Task { [weak self] in
@@ -781,44 +802,28 @@ final class DictationController {
             let transcribeStarted = Date()
 
             do {
-                let rawText = try await activeTranscriber.transcribe(
-                    captureURL,
-                    vocabulary: session.preferences.recognitionHints
-                )
-                guard let self, self.jobGeneration == captureGeneration, !Task.isCancelled else {
-                    return
+                guard let self else { return }
+                let result: DictationOutput
+                if let gpt = session.gpt {
+                    let answer = try await self.gptTranscribe(gpt, captureURL)
+                    guard self.jobGeneration == captureGeneration, !Task.isCancelled else { return }
+                    let text = try gpt.finish(answer, in: self.keyboardBridge.buddy)
+                    result = DictationOutput(text: text ?? "")
+                } else if let cloud = session.cloud {
+                    let heard = try await self.cloudTranscribe(cloud, captureURL)
+                    guard self.jobGeneration == captureGeneration, !Task.isCancelled else { return }
+                    result = try await self.output(
+                        session, rawText: heard.text,
+                        language: heard.language?.identifier(.bcp47) ?? session.language,
+                        engine: heard.engine, duration: finalDuration, started: transcribeStarted
+                    )
+                } else {
+                    result = try await self.localOutput(
+                        session, transcriber: activeTranscriber, duration: finalDuration, started: transcribeStarted
+                    )
                 }
-                // The steps in-keyboard dictation runs too, plus Apple Intelligence's cleanup,
-                // in the language the transcript came out in.
-                let transcriptLanguage = await activeTranscriber.lastTranscriptLanguage ?? session.language
-                let pipeline = DictationPipeline(
-                    preferences: session.preferences,
-                    language: transcriptLanguage
-                )
-                let cleanupEngine = session.engine
-                let cleanupStyle = session.preferences.style
-                let cleanupTerms = session.preferences.recognitionHints
-                let stages = await pipeline.run(
-                    rawText,
-                    cleanupOverride: session.preferences.cleanupTagger ? { spelled in
-                        await self.cleanupTagger.clean(
-                            spelled,
-                            engine: cleanupEngine,
-                            style: cleanupStyle,
-                            protectedTerms: cleanupTerms
-                        )
-                    } : nil
-                ) { tagged in
-                    await self.cleanedTranscriptIfEnabled(tagged, session: session, language: transcriptLanguage)
-                }
-                let translated = stages.translated
-                guard self.jobGeneration == captureGeneration, !Task.isCancelled else {
-                    return
-                }
-                // Labs › Signature, read now so a toggle or text changed while it transcribed
-                // applies to this dictation: the transcript, the clipboard and the keyboard's
-                // result all carry the signed text, and the keyboard leaves it as it is.
-                let formatted = SignatureSettings().signed(stages.formatted)
+                guard self.jobGeneration == captureGeneration, !Task.isCancelled else { return }
+                let formatted = result.text
                 self.recordingDuration = 0
                 self.transcript = formatted
                 if keyboardJobID == nil && !formatted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -836,30 +841,14 @@ final class DictationController {
                     self.liveActivity.endImmediately()
                 }
 
-                if keyboardJobID != nil {
-                    let dictationStages: DictationStages? = TypingLogSettings().isEnabled
-                        ? DictationStages(
-                            engine: self.engineName,
-                            language: self.transcriptionLanguage,
-                            style: session.preferences.style.rawValue,
-                            recordedMS: Int((finalDuration * 1000).rounded()),
-                            transcribeMS: Int((Date().timeIntervalSince(transcribeStarted) * 1000).rounded()),
-                            raw: rawText,
-                            fixed: stages.fixed,
-                            spelled: stages.spelled,
-                            tagged: session.preferences.cleanupTagger && session.preferences.style != .verbatim ? stages.tagged : nil,
-                            cleaned: session.usesCleanup && session.preferences.style != .verbatim ? stages.cleaned : nil,
-                            translated: translated,
-                            formatted: formatted
-                        )
-                        : nil
+                if keyboardJobID != nil, !formatted.isEmpty {
                     self.keyboardResult = KeyboardResult(
                         id: UUID().uuidString,
                         transcript: formatted,
                         // A translation's words can't be compared with what was heard.
-                        heard: session.sharesHeard && translated == nil ? stages.heard : nil,
-                        stages: dictationStages,
-                        translationFailure: stages.translationFailure,
+                        heard: result.heard,
+                        stages: result.stages,
+                        translationFailure: result.failure,
                         expiresAt: self.now() + Self.resultDeliveryTTL
                     )
                     self.setKeyboardMessage(nil)
@@ -896,6 +885,83 @@ final class DictationController {
                 self.resumePendingHandoffIfReady()
             }
         }
+    }
+
+    private struct DictationOutput {
+        let text: String
+        var heard: String?
+        var stages: DictationStages?
+        var failure: TranslationFailure?
+    }
+
+    private func localOutput(
+        _ session: ActiveCaptureSession, transcriber activeTranscriber: any LocalTranscribing,
+        duration: TimeInterval, started: Date
+    ) async throws -> DictationOutput {
+        let rawText = try await activeTranscriber.transcribe(
+            session.capture.url,
+            vocabulary: session.preferences.recognitionHints
+        )
+        try Task.checkCancellation()
+        let transcriptLanguage = await activeTranscriber.lastTranscriptLanguage ?? session.language
+        return try await output(
+            session, rawText: rawText, language: transcriptLanguage,
+            engine: engineName, duration: duration, started: started
+        )
+    }
+
+    /// The steps in-keyboard dictation runs too, plus Apple Intelligence's cleanup,
+    /// in the language the transcript came out in.
+    private func output(
+        _ session: ActiveCaptureSession, rawText: String, language transcriptLanguage: String,
+        engine engineName: String, duration: TimeInterval, started: Date
+    ) async throws -> DictationOutput {
+        let pipeline = DictationPipeline(
+            preferences: session.preferences,
+            language: transcriptLanguage
+        )
+        let cleanupEngine = session.engine
+        let cleanupStyle = session.preferences.style
+        let cleanupTerms = session.preferences.recognitionHints
+        let stages = await pipeline.run(
+            rawText,
+            cleanupOverride: session.preferences.cleanupTagger ? { spelled in
+                await self.cleanupTagger.clean(
+                    spelled,
+                    engine: cleanupEngine,
+                    style: cleanupStyle,
+                    protectedTerms: cleanupTerms
+                )
+            } : nil
+        ) { tagged in
+            await self.cleanedTranscriptIfEnabled(tagged, session: session, language: transcriptLanguage)
+        }
+        let translated = stages.translated
+        try Task.checkCancellation()
+        // Labs › Signature, read now so a toggle or text changed while it transcribed
+        // applies to this dictation: the transcript, the clipboard and the keyboard's
+        // result all carry the signed text, and the keyboard leaves it as it is.
+        let formatted = SignatureSettings().signed(stages.formatted)
+        let dictationStages: DictationStages? = session.keyboardJobID != nil && TypingLogSettings().isEnabled
+            ? DictationStages(
+                engine: engineName,
+                language: self.transcriptionLanguage,
+                style: session.preferences.style.rawValue,
+                recordedMS: Int((duration * 1000).rounded()),
+                transcribeMS: Int((Date().timeIntervalSince(started) * 1000).rounded()),
+                raw: rawText,
+                fixed: stages.fixed,
+                spelled: stages.spelled,
+                tagged: session.preferences.cleanupTagger && session.preferences.style != .verbatim ? stages.tagged : nil,
+                cleaned: session.usesCleanup && session.preferences.style != .verbatim ? stages.cleaned : nil,
+                translated: translated,
+                formatted: formatted
+            )
+            : nil
+        return DictationOutput(
+            text: formatted, heard: session.sharesHeard && translated == nil ? stages.heard : nil,
+            stages: dictationStages, failure: stages.translationFailure
+        )
     }
 
     /// The cleanup experiment's one pass, before formatting. Any failure keeps the raw text.
@@ -1293,6 +1359,7 @@ final class DictationController {
                 return transcript
             }
             followDictationLanguageSetting()
+            if usesRemote && isFailedPhase { transition(capture: .idle) }
             if phase == .modelRequired || isFailedPhase {
                 prepareModel()
             }

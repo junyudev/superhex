@@ -43,7 +43,11 @@ hex
 ├── dictation retry                macOS: retry the newest held service failure
 ├── paste-last                     paste the last dictation (Option-Shift-V); refused while recording
 ├── typed-text                     Labs › Transform typed text (Linux): replace the focused field's text
-├── transcribe <file> [--model <id>] [--language L]  print an audio or video file's transcript
+├── transcribe <file> [--speech cloud|gpt|local] [--raw] [--model <id>] [--language L]
+│                                  print an audio or video file's transcript, sent where dictation goes
+├── speech                         macOS: where dictation's speech goes and what each service needs
+│   ├── use cloud|gpt|local        dictate with that service from now on (it must be set up)
+│   └── test [cloud|gpt]           does VoiceBuddy Cloud answer? is GPT's Codex sign-in usable?
 ├── meetings
 │   ├── record [--title T]         as the menu bar's Record Meeting; needs meetings.enabled
 │   │                              (busy while the last meeting stops or transcribes)
@@ -209,9 +213,19 @@ shortcut is on (`disabled`), because its Ctrl+V would become Ctrl+Shift+V. It
 sends Ctrl+A and Ctrl+C, so it is not meant for terminals. While a capture
 records or finishes, it answers done but the listener drops the job.
 
-`transcribe <file>` prints a recording's transcript to stdout with the
-selected dictation model, or the one `--model` names; `--language` picks a
-language the model supports. It reads WAV, AIFF, CAF, FLAC, MP3, Ogg (Vorbis
+`transcribe <file>` prints a recording's transcript to stdout from where
+dictation's speech goes (`hex speech`): VoiceBuddy Cloud or GPT on macOS
+once set up, else the selected dictation model. `--speech cloud|gpt|local`
+picks the service; `--model` names a local model (and conflicts with
+`--speech`); `--language` picks a language the model supports. A cloud
+service polishes the text as it does a dictation, and GPT stands in for a
+failed VoiceBuddy Cloud piece as it does for a dictation; `--raw` asks either
+for the words as spoken, which a meeting or interview usually wants, since
+polishing merges a passage said twice. The file goes in pieces of at most two
+minutes, one request each, and stderr always names the service the audio is
+sent to (`Hex is sending memo.m4a to VoiceBuddy Cloud.`). A service asked for
+that isn't set up answers `not-ready`; one that fails answers `unavailable`,
+`rejected`, or `failed`. With the local model, it works as follows. It reads WAV, AIFF, CAF, FLAC, MP3, Ogg (Vorbis
 and Opus), WebM/Matroska audio, and MP4/M4A/MOV audio (AAC-LC, HE-AAC, ALAC),
 from audio files or a video's soundtrack, decoded in this process with no
 external tool. The file is opened and its first audio decoded before anything
@@ -239,6 +253,15 @@ it is installed), and only a file with no speech at all answers `no-speech`
 stderr only when it is a terminal. Ctrl-C ends the command and its service,
 printing nothing, with exit 130. It never pastes, records History, runs mode
 processing, or logs the transcript.
+
+`speech` (macOS) reads the saved settings and each service's own state, so
+it needs no running Hex: dictation's service (the choice once it is set up),
+VoiceBuddy Cloud's host, GPT's Codex sign-in, model, service tier and
+whether it stands in, and the local model. `--json` prints the same fields
+under `"version": 1`. `speech use` saves the choice in the running Hex, as
+General › Speech does, and refuses a cloud service that isn't set up:
+setting one up stays in the app. `speech test` connects to VoiceBuddy Cloud
+without sending audio, or checks GPT's Codex sign-in without a request.
 
 `completions <shell>` prints a completion script for `hex` to stdout and
 nothing else. The script is
@@ -589,11 +612,17 @@ transcription and `/streams`, but answer `/control` with
 
 `hex transcribe` uses that same owner-only discovery file and bearer token
 (or, with Hex stopped, the endpoint and token its embedded service prints),
-but sends the file one 30 s piece at a time, as 16 kHz mono WAV, to
-`POST /transcriptions?model=<id>&language=<code>` with `Content-Type:
-audio/wav`. The route answers each piece's transcript
-(`{"transcript": "…", "durationMs": …}`) or a code such as
-`model-not-ready`, `unsupported-audio`, `queue-full`, or `resource-exhausted`.
+but sends the file one piece at a time, as 16 kHz mono WAV, to
+`POST /transcriptions?model=<id>&language=<code>` (30 s pieces) or
+`POST /transcriptions?speech=voice_buddy|gpt&raw=true|false` (two-minute
+pieces) with `Content-Type: audio/wav`. `speech=local`, or a request naming
+neither, runs the selected model; a request naming neither on macOS goes where
+dictation goes. The route answers each piece's transcript
+(`{"transcript": "…", "durationMs": …, "speech": "voice_buddy"}`, naming the
+service that wrote it) or a code such as `model-not-ready`,
+`speech-not-ready`, `speech-unreachable`, `speech-timeout`, `speech-failed`,
+`unsupported-audio`, `queue-full`, or `resource-exhausted`. A service takes
+no `timestamps` (`422 unsupported-timestamps`).
 
 ## Wire format (version 6)
 
@@ -732,16 +761,19 @@ reports the independent local selection. With usable VoiceBuddy Cloud selected,
 local model. These fields and `dictation-retry` are additive within control
 version 6. Older status replies deserialize with Local/unsupported defaults.
 
-On macOS, `dictation retry` submits the newest held VoiceBuddy Cloud failure
+On macOS, `dictation retry` submits the newest held Cloud or GPT failure
 for [recovery](dictation.md#recover-a-dictation) at the current focus. It
 takes no `--raw`, `--print` or `--mic` flag and reports unchanged if no clip is
 held. Other platforms answer `unsupported`.
 
-The settings keys `dictation_backend` (`voice_buddy` or `local`) and
+The settings keys `dictation_backend` (`voice_buddy`, `gpt` or `local`) and
 `voice_buddy.polish`, `.traditional`, `.paragraph`, `.reduce_redundancy` control
 macOS dictation. Choosing VoiceBuddy Cloud registers, imports and scans nothing: the
 window's Set up, Use it, or Choose file… does that, and until setup succeeds
-Hex uses Local. `model use` and choosing a local model select Local.
+Hex uses Local. GPT requires a connected Codex sign-in. On macOS,
+`gpt.buddy` (on by default) allows [spoken edits and reusable rules](dictation.md#buddy-rules)
+in direct GPT dictations and [enhanced recordings](dictation.md#enhanced-dictation).
+`model use` and choosing a local model select Local.
 Meetings, Annotate, host audio, benchmarks and retranscription remain local.
 
 `memory_footprint_bytes` is the physical footprint Activity Monitor shows.
@@ -879,7 +911,14 @@ support this lab.
   presses it records or the shortcut fires on, so the lock does not flip.
   Only `insert`, `home`, `end`, `pageup`, and `pagedown` alone need
   Labs › Special keys alone.
-- `second_dictation_hotkey` (unbound by default; `none` clears it) is a
+- On macOS with Cloud set up and GPT connected, [enhanced dictation](dictation.md#enhanced-dictation)
+  sends a single recording to GPT. Set `enhanced_trigger` to `both`
+  (default), `double_tap` or `hold_to_finish` for gestures on the main Tap
+  shortcut. Choose `shortcut` to use `enhanced_dictation_hotkey` instead.
+  For example, `voicebuddy settings set enhanced_dictation_hotkey option+mouse4`
+  binds the separate shortcut. Use `none` to clear the binding or set
+  `enhanced_trigger` to `off` to disable enhanced dictation and keep the binding.
+- `second_dictation_hotkey` (unbound by default, clear with `none`) is a
   second shortcut that dictates exactly as `dictation_hotkey` does, such as a
   key on an external keyboard. It acts only while
   `labs.second_dictation_shortcut` is on (`hex labs on
@@ -950,6 +989,7 @@ Writable keys: `release_microphone_while_idle`,
 `sound_effects`, `sound_effect_volume`, `sound_theme`, `microphone`,
 `avoid_bluetooth_microphone`, `recording_audio_behavior`, `recording_duck_volume`, `double_tap_lock`, `double_tap_only`,
 `shortcut_mode`, `dictation_hotkey`, `paste_last_hotkey`, `raw_dictation_hotkey`,
+`enhanced_trigger`, `enhanced_dictation_hotkey`,
 `second_dictation_hotkey`, `model_switch_hotkey`, `model_switch_other`,
 `labs.model_switch_shortcut`, `extra_dictation_hotkeys`, `labs.second_dictation_shortcut`,
 `labs.more_dictation_shortcuts`, `labs.standalone_special_keys`, `labs.app_model_switching`, `show_dock_icon`, `vocabulary_boost`,

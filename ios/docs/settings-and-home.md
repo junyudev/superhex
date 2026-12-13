@@ -1,20 +1,29 @@
 # Settings and Home
 
-Part of [Hex for iPhone](../README.md).
+Part of [VoiceBuddy for iPhone](../README.md).
+
+**Dictation → Speech** chooses VoiceBuddy Cloud, GPT or this iPhone. Choosing a
+cloud that isn't set up sets it up in place: Cloud registers, GPT shows a code to
+enter on auth.openai.com. Below are Cloud's options, connection test, file import
+and removal, then the ChatGPT session, its service tier and usage, and **Prompts and Buddy rules** (the Buddy
+switch, saved rules and the two prompt editors). When VoiceBuddy becomes active,
+a chosen cloud whose credentials are gone (removed, signed out, a restored
+backup) gives way to the other cloud, else to this iPhone. With
+Cloud or GPT chosen, the Dictation page hides local-only controls (GPT also
+hides Formatting, which it does itself). Home and the keyboard show pending
+rule changes for review. The Debug scenes `--snap-state settings-dictation-speech`
+(`-end` scrolled to GPT)
+and `settings-dictation-gpt` open those pages without requesting a sign-in code.
 
 Home's single screen and the four Settings pages, the Labs list,
 and every `--snap-state` scene the app and the keyboard render.
 
 ## Settings (`ContentView`, `HEXMobile/Settings/`)
 
-Home fits one screen: the
-Hex header (with "Ready" or "Finish setup ›" on the right, swapping with the recording and warm-mic pills),
-Dictate, and four rows that each open a short page, then **iOS Settings ↗**
-(Hex's page in iOS Settings), **Run setup again** and **What's new** (see
-[What's new](#whats-new)), and last **Privacy
-policy**, **Support**, **Send feedback** (only in a build with a report key; see
-[Send feedback](#send-feedback)), **Rate Hex on the App Store** and **Hex for Mac, Windows &
-Linux** (the desktop app, at `https://anoma.ly/hex`), then **Acknowledgements**.
+Home shows the VoiceBuddy header, setup or recording state, Dictate,
+the four settings pages, iOS Settings, Run setup again, What's new, the
+VoiceBuddy repository and Acknowledgements. This fork omits upstream
+feedback credentials and store links.
 After 10 completed dictations (counted silently in the App Group under
 `successful_dictation_count`), the container app invokes Apple's native StoreKit review
 prompt at most once per `CFBundleShortVersionString` on a calm Home open (never inside the
@@ -67,7 +76,7 @@ each page's title lined up with its cards' leading edge. An iPhone (compact widt
   default until you choose, Medium or Strong; choosing one plays a key tick at it), Emoji key,
   Emoji suggestions (Full only; the strip's emoji, with or without the key) and Clear emoji
   history while either is on, which asks first; and a field to try the keyboard in.
-- **Privacy:** "Everything stays on this iPhone", Learn how I type (what it
+- **Privacy:** local and GPT data handling, Learn how I type (what it
   learned below the switch), and under **Advanced**, Record typing logs (off
   by default) with its Typing logs viewer while it's on; last, under **Feedback**, what
   Send feedback sends and when (only in a build with a report key).

@@ -1,8 +1,15 @@
 # Simulator vs. physical iPhone
 
-Part of [Hex for iPhone](../README.md).
+Part of [VoiceBuddy for iPhone](../README.md).
 
-What the simulator proves and what only a physical iPhone can.
+For Cloud, GPT and Buddy, run the focused [build checks](build-and-test.md), then
+launch the app without snapshot arguments. Verify a second cold launch.
+The early iOS 26.0 simulator runtime crashes reading
+`AssetInventory.reservedLocales`, so that simulator skips optional speech
+asset reservations. Real devices keep them. The simulator can exercise
+Keychain access, a simulated keyboard handoff and rule confirmation.
+It cannot prove device sign-in, microphone access in another app or a
+locked-screen Action Button recording.
 
 - **Verified in Simulator (`HEXMobileTests` + `--snap-state` scenes):** Compilation
   across `HEXMobile`, `HEXKeyboard`, and `HEXWidgets`; App Group command/snapshot

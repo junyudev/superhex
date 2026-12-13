@@ -222,7 +222,8 @@ nonisolated struct KeyboardParakeetNotice {
 
     /// Not opened from or dismissed, under three showings, and not shown today.
     func mayShow(now: Date = Date(), calendar: Calendar = .current) -> Bool {
-        guard let defaults, !defaults.bool(forKey: Self.openedKey), !defaults.bool(forKey: Self.dismissedKey),
+        guard let defaults, !BuddySettings(defaults).usesRemote,
+              !defaults.bool(forKey: Self.openedKey), !defaults.bool(forKey: Self.dismissedKey),
               defaults.integer(forKey: Self.shownKey) < Self.maximumShowings else { return false }
         return defaults.string(forKey: Self.dayKey) != Self.day(now, calendar)
     }

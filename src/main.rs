@@ -82,6 +82,7 @@ mod paste;
 mod personal_commands;
 #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(dead_code))]
 mod policy;
+mod prompts;
 #[cfg(target_os = "macos")]
 mod recognition;
 mod rune_hud;

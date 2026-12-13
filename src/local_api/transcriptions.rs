@@ -22,7 +22,7 @@ use super::{
 /// arrives: the model selection, the audio-memory slot, Global mode's
 /// processing slot, and the timing level the lab allowed.
 pub(super) struct Admitted {
-    pub selection: crate::transcription::models::TranscriptionSelection,
+    pub engine: super::speech::Engine,
     pub admission: crate::transcription::service::AudioAdmission,
     pub guard: Option<processing::Guard>,
     pub timings: TimestampLevel,
@@ -36,7 +36,7 @@ pub(super) fn transcribe_audio(
     context: &HttpContext,
 ) -> Option<HttpResponse> {
     let Admitted {
-        selection,
+        engine,
         admission,
         guard,
         timings,
@@ -74,6 +74,14 @@ pub(super) fn transcribe_audio(
             return Some(HttpResponse::code(400, "invalid-audio"));
         }
     };
+    let selection = match engine {
+        super::speech::Engine::Local(selection) => selection,
+        // The admission stays held: it bounds the uploads waiting on a
+        // service as it does those waiting on a model.
+        super::speech::Engine::Speech { speech, raw } => {
+            return super::speech::respond(stream, clip, speech, raw, guard.as_ref(), context);
+        }
+    };
     let duration_ms = clip.duration_ms;
     let language = selection.language.clone();
     let job = match transcription.transcribe(selection, clip, admission, timings) {
@@ -86,6 +94,7 @@ pub(super) fn transcribe_audio(
                 let mut response = serde_json::json!({
                     "transcript": &transcript.text,
                     "durationMs": duration_ms,
+                    "speech": crate::dictation::backend::DictationBackend::Local,
                 });
                 timestamps::attach(&mut response, timings, &transcript, duration_ms);
                 processing::attach(

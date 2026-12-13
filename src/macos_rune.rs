@@ -563,7 +563,7 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
     #[cfg(hex_capture)]
     crate::rune_ui::paste_picker::install(&mut app);
     crate::rune_ui::dictation_failed::install(&mut app, crate::rune_hud::live_text_place);
-    // The capture capsule, picker, and ink.
+    crate::rune_ui::buddy_rule::install(&mut app, crate::rune_hud::live_text_place);
     #[cfg(hex_capture)]
     let capture_overlays =
         Some(crate::rune_ui::capture_capsule::feed::CaptureOverlays::install(&mut app));
@@ -862,7 +862,7 @@ fn refresh_keyboard_layout(mtm: MainThreadMarker) {
     match crate::keyboard::refresh_layout(mtm) {
         Ok(true) => {
             tracing::info!("keyboard layout changed");
-            crate::app_settings::refresh_layout_hotkeys();
+            crate::app_settings::refresh_hotkeys();
         }
         Ok(false) => {}
         Err(error) => tracing::warn!(%error, "could not read the new keyboard layout"),
@@ -1124,7 +1124,12 @@ impl Pump {
                     reply,
                 });
             }
-            StatusItemAction::SelectVoiceBuddy => self.select_voice_buddy(),
+            StatusItemAction::SelectVoiceBuddy => {
+                self.select_cloud(crate::dictation::backend::DictationBackend::VoiceBuddy);
+            }
+            StatusItemAction::SelectGpt => {
+                self.select_cloud(crate::dictation::backend::DictationBackend::Gpt);
+            }
             StatusItemAction::SelectModel(model) => {
                 let _ = self.runtime.send(Request::SelectInstalledModel(model));
             }

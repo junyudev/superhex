@@ -178,11 +178,7 @@ pub(super) fn sweep(directory: &Path, below: u64, keep: impl Fn(u64) -> bool) {
 /// when that is the one asked for, yielding to dictation, or loads its own
 /// copy for this run. Blocks; call it off the UI thread.
 pub fn retranscribe(path: &Path, selection: TranscriptionSelection) -> Result<String, String> {
-    let file = fs::File::open(path).map_err(|_| "The recording is gone.".to_string())?;
-    let clip = AudioClip::decode_wav(BufReader::new(file)).map_err(|error| match error {
-        AudioError::Invalid | AudioError::Unsupported => "The recording could not be read.",
-        AudioError::ResourceExhausted => "The recording is too long.",
-    })?;
+    let clip = read_clip(path)?;
     let (mut service, handle) =
         TranscriptionService::start().map_err(|error| format!("{error:#}"))?;
     let admission = handle
@@ -206,6 +202,19 @@ pub fn retranscribe(path: &Path, selection: TranscriptionSelection) -> Result<St
     drop(handle);
     service.shutdown();
     result.map(|transcript| transcript.text.trim().to_string())
+}
+
+/// The recording at `path`, or why it can't be read, as Transcribe again
+/// says it.
+pub fn read_clip(path: &Path) -> Result<AudioClip, String> {
+    let file = fs::File::open(path).map_err(|_| "The recording is gone.".to_string())?;
+    AudioClip::decode_wav(BufReader::new(file)).map_err(|error| {
+        match error {
+            AudioError::Invalid | AudioError::Unsupported => "The recording could not be read.",
+            AudioError::ResourceExhausted => "The recording is too long.",
+        }
+        .to_string()
+    })
 }
 
 fn describe(error: TranscriptionServiceError) -> String {

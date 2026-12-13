@@ -16,6 +16,8 @@ final class KeyboardLocalDictation {
     private final class Job {
         let id: String
         let document: UUID?
+        var gpt: GPTDictation?
+        var cloud: CloudDictation?
         var preferences: DictationPipeline.Preferences
         var interrupted = false
         /// The finished recording's file name and length, once it stopped.
@@ -30,7 +32,15 @@ final class KeyboardLocalDictation {
             self.id = id
             self.document = document
             self.preferences = preferences
+            gpt = GPTDictation(BuddySettings(), preferences: preferences)
+            cloud = CloudDictation(BuddySettings(), preferences: preferences)
+            // The service polishes Cloud text itself.
+            if cloud != nil { self.preferences.cleanupTagger = false }
         }
+
+        /// The audio leaves the iPhone: no live words from the local model, and no recording
+        /// left for another keyboard to transcribe.
+        var isRemote: Bool { gpt != nil || cloud != nil }
     }
 
     /// The open PCM writer and optional live preview stream created once WebKit's `.started` arrives.
@@ -276,6 +286,8 @@ final class KeyboardLocalDictation {
     /// Updates the active job's style when the user cycles style on the recording panel.
     func updateActiveStyle(_ style: DictationStyle) {
         session.job?.preferences.style = style
+        session.job?.gpt?.style = style
+        session.job?.cloud?.style = style
     }
 
     static var isSupported: Bool {
@@ -590,6 +602,7 @@ final class KeyboardLocalDictation {
             corrections: corrections()
         )
         let job = Job(id: jobID, document: currentDocument(), preferences: preferences)
+        if job.gpt != nil { BuddySettings().dismiss() }
         let timeline = CaptureTimeline(
             pressedAt: min(pressedAt ?? requestedTime, requestedTime),
             requestedAt: requestedTime
@@ -748,7 +761,7 @@ final class KeyboardLocalDictation {
                 do {
                     let url = FileManager.default.temporaryDirectory.appendingPathComponent("keyboard-\(jobID).wav")
                     let pcmFile = try KeyboardPCMFile(url: url, inputSampleRate: sampleRate)
-                    let live = KeyboardLiveDictation.start(sampleRate: sampleRate, text: liveText)
+                    let live = Self.liveWords(for: state.job, sampleRate: sampleRate, text: liveText)
                     state.resources = .awaitingFirstAudio(
                         sink: AudioSink(pcmFile: pcmFile, live: live),
                         timeline: timeline
@@ -935,7 +948,7 @@ final class KeyboardLocalDictation {
             fail(UserFacingError.Context.microphone.fallback, detail: "Could not create audio file: \(Self.describe(error))")
             return nil
         }
-        sink.live = KeyboardLiveDictation.start(sampleRate: old.inputSampleRate, text: liveText)
+        sink.live = session.job.flatMap { Self.liveWords(for: $0, sampleRate: old.inputSampleRate, text: liveText) }
         let restartedAt = Date().timeIntervalSince1970
         KeyboardProbeLog.shared.write("sent after \(String(format: "%.1f", restartedAt - startedAt)) s, frames=\(frames): a new dictation from the next chunk \(KeyboardProbeLog.memory())")
         return restartedAt
@@ -1091,10 +1104,17 @@ final class KeyboardLocalDictation {
     /// from the recording they left (`recoverLeftRecording`).
     private static var transcribingJobs: Set<String> = []
 
+    /// A dictation's live words: this iPhone's model reads a local one, VoiceBuddy Cloud a GPT
+    /// one when it is set up, and a Cloud one has none (it hears the whole clip after).
+    private static func liveWords(for job: Job, sampleRate: Double, text: LiveDictationText?) -> KeyboardLiveDictation? {
+        if job.gpt != nil { return KeyboardLiveDictation.startCloud(sampleRate: sampleRate, text: text) }
+        return job.isRemote ? nil : KeyboardLiveDictation.start(sampleRate: sampleRate, text: text)
+    }
+
     /// Keeps `job`'s recording for whichever keyboard comes next, in case iOS ends this one
     /// before it has transcribed it (`KeyboardInterruptedRecording`).
     private static func leaveRecording(of job: Job) {
-        guard let recording = job.recording else { return }
+        guard !job.isRemote, let recording = job.recording else { return }
         KeyboardInterruptedRecording(
             jobID: job.id,
             fileName: recording.fileName,
@@ -1168,13 +1188,27 @@ final class KeyboardLocalDictation {
             defer { Self.transcribingJobs.remove(job.id) }
             let started = Date()
             do {
-                let (heard, language, engine) = try await KeyboardTranscription.transcribe(url, hints: hints, audioSeconds: seconds)
+                if let gpt = job.gpt {
+                    defer { try? FileManager.default.removeItem(at: url) }
+                    let answer = try await GPTClient.transcribe(gpt, url)
+                    guard job.interrupted || self?.session.job === job else { return }
+                    let text = try gpt.finish(answer, in: BuddySettings()) ?? ""
+                    let id = UUID().uuidString
+                    if !text.isEmpty && job.interrupted {
+                        Self.hold(resultID: id, text: text, heard: nil, document: job.document, stoppedAfter: job.stoppedAfter)
+                    }
+                    guard let self, self.session.job === job else { return }
+                    guard !job.interrupted, !text.isEmpty else { return self.setSession(.idle) }
+                    self.setSession(.finished(job: job, result: KeyboardResult(id: id, transcript: text)))
+                    return
+                }
+                let (heard, language, engine) = try await Self.transcribe(job, url, hints: hints, seconds: seconds)
                 // A recording left for the next keyboard stays until its text is held.
                 if !job.interrupted { try? FileManager.default.removeItem(at: url) }
-                let locale = language.identifier
+                let locale = language.identifier(.bcp47)
                 // The app's steps (but Apple Intelligence's cleanup), snapshotted at capture start.
                 let pipeline = DictationPipeline(preferences: preferences, language: locale)
-                let steps = await pipeline.run(heard, translationSource: language.locale.language)
+                let steps = await pipeline.run(heard, translationSource: language.language)
                 let translated = steps.translated
                 let text = steps.formatted
                 KeyboardProbeLog.shared.write("transcribed in \(String(format: "%.2f", Date().timeIntervalSince(started))) s: \(text.count) chars \(KeyboardProbeLog.memory())")
@@ -1245,6 +1279,20 @@ final class KeyboardLocalDictation {
         if case .transcribing(let currentJob, let startedAt, _) = session, currentJob === job {
             setSession(.transcribing(job: job, startedAt: startedAt, task: task))
         }
+    }
+
+    /// What was heard, in which language, and by which engine: VoiceBuddy Cloud when the
+    /// recording started with it, else this iPhone's model.
+    @available(iOS 26.0, *)
+    private static func transcribe(
+        _ job: Job, _ url: URL, hints: [String], seconds: TimeInterval
+    ) async throws -> (String, Locale, String) {
+        if let cloud = job.cloud {
+            let heard = try await CloudDictation.transcribe(cloud, url)
+            return (heard.text, heard.language ?? .current, heard.engine)
+        }
+        let (text, language, engine) = try await KeyboardTranscription.transcribe(url, hints: hints, audioSeconds: seconds)
+        return (text, language.locale, engine)
     }
 
     /// Labs › Show what goes in: the preview's words are provisional, and the text that goes in

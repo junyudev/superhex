@@ -169,8 +169,34 @@ pub(super) const KEYS: &[Key] = &[
     ),
     key(
         "dictation_backend",
-        Kind::Choice(&["voice_buddy", "local"]),
-        "Who turns dictation into text: the VoiceBuddy Cloud speech service, or the local model",
+        Kind::Choice(&["voice_buddy", "gpt", "local"]),
+        "Who turns dictation into text: the VoiceBuddy Cloud speech service, GPT through your Codex sign-in, or the local model",
+    ),
+    key(
+        "gpt.connected",
+        Kind::Bool,
+        "Hex may use your Codex sign-in to dictate with GPT, which sends audio to OpenAI",
+    ),
+    key(
+        "gpt.fallback",
+        Kind::Bool,
+        "When VoiceBuddy Cloud can't finish a dictation, GPT transcribes the recording",
+    ),
+    key("gpt.model", Kind::Text, "The model GPT dictation uses"),
+    key(
+        "gpt.service_tier",
+        Kind::Choice(&["fast", "standard"]),
+        "OpenAI's service tier for GPT dictation: fast (priority, about twice as quick, uses more of the plan's usage) or standard",
+    ),
+    key(
+        "gpt.live_words",
+        Kind::Bool,
+        "While a GPT dictation records, VoiceBuddy Cloud shows the words heard so far (macOS)",
+    ),
+    key(
+        "gpt.buddy",
+        Kind::Bool,
+        "Say Buddy in GPT dictation to edit it or teach reusable rules (macOS)",
     ),
     key(
         "voice_buddy.polish",
@@ -214,6 +240,16 @@ pub(super) const KEYS: &[Key] = &[
         Kind::Shortcut(HotkeySlot::RawDictation),
         "Dictate without processing: dictates and pastes the words as heard, skipping \
          the Output steps; none (the default) turns it off",
+    ),
+    key(
+        "enhanced_trigger",
+        Kind::Choice(&["both", "double_tap", "hold_to_finish", "shortcut", "off"]),
+        "Ask GPT to finish a VoiceBuddy Cloud recording with a Tap gesture or a separate shortcut (macOS)",
+    ),
+    optional(
+        "enhanced_dictation_hotkey",
+        Kind::Shortcut(HotkeySlot::EnhancedDictation),
+        "Separate GPT dictation shortcut when enhanced_trigger is shortcut (macOS). Use none to clear it",
     ),
     optional(
         "second_dictation_hotkey",
@@ -1393,6 +1429,8 @@ pub(super) const RETIRED: &[(&str, &str)] = &[
     ("labs.learn_from_corrections", "learn_from_corrections true"),
     ("labs.meeting_speaker_names", "meetings.speaker_names true"),
     ("labs.live_chapters", "meetings.live_chapters true"),
+    ("labs.enhanced_dictation", "enhanced_trigger both"),
+    ("labs.enhanced_trigger", "enhanced_trigger both"),
 ];
 
 /// Settings that act only where Hex has a capability (by its
@@ -1400,7 +1438,10 @@ pub(super) const RETIRED: &[(&str, &str)] = &[
 /// window. The first matching prefix decides.
 pub(super) const NEEDS: &[(&str, &str)] = &[
     ("dictation_backend", "voice_buddy"),
+    ("enhanced_trigger", "voice_buddy"),
+    ("enhanced_dictation_hotkey", "voice_buddy"),
     ("voice_buddy.", "voice_buddy"),
+    ("gpt.", "voice_buddy"),
     ("meetings.calendar.", "calendar"),
     ("meetings.speaker_names", "meeting_speaker_names"),
     ("labs.meet_app_speaker_names", "meeting_speaker_names"),
